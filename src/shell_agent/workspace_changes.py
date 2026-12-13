@@ -1,9 +1,13 @@
 """Bounded private workspace copies and reviewed publication."""
-from contextlib import contextmanager
+from collections import defaultdict
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
+from difflib import unified_diff
+from hashlib import sha256
 import os
 from pathlib import Path
 import stat
+from tempfile import mkdtemp
 from time import monotonic
 
 from .listeners import pinned_workspace
@@ -156,3 +160,176 @@ def populate(root, tree, cancelled):
         if entry.data is None:
             os.utime(root / name, ns=(entry.mtime_ns, entry.mtime_ns))
     check_time(deadline, cancelled)
+
+
+def describe(entry):
+    if entry.data is None:
+        return {"type": "directory"}
+    return {"type": "file", "bytes": len(entry.data), "sha256": sha256(entry.data).hexdigest()}
+
+
+def text_diff(old, new, budget):
+    if not budget or max(len(old), len(new)) > 32 * 1024:
+        return None
+    try:
+        left, right = old.decode("utf-8"), new.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    if any(not ch.isprintable() and ch not in "\r\n\t" for ch in left + right):
+        return None
+    if max(left.count("\n"), right.count("\n")) > 1000:
+        return None
+    lines = unified_diff(left.splitlines(True), right.splitlines(True), fromfile="before", tofile="after")
+    diff = "".join(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n" for line in lines)
+    return diff if len(diff) <= budget else None
+
+
+def changes_for(before, after):
+    added = after.keys() - before.keys()
+    removed = before.keys() - after.keys()
+    edited = []
+    for name in before.keys() & after.keys():
+        if (before[name].data is None) != (after[name].data is None):
+            raise ValueError(f"Cannot replace a directory with a file or vice versa: {name!r}")
+        if before[name].data != after[name].data:
+            edited.append(name)
+    if os.name == "nt" and {p.casefold() for p in added} & {p.casefold() for p in removed}:
+        raise ValueError("A case-only rename is unsupported. Use a distinct destination name.")
+    # A move is a content match. Apply its destination before removing the source.
+    sources = defaultdict(list)
+    for name in sorted(removed):
+        if before[name].data is not None:
+            sources[before[name].data].append(name)
+    moves = {}
+    changes = []
+    budget = 64 * 1024
+    for action, paths in (("add", sorted(added)), ("edit", sorted(edited)),
+                          ("delete", sorted(removed, reverse=True))):
+        for name in paths:
+            old, new = before.get(name), after.get(name)
+            item = {"action": action, "path": name}
+            if old:
+                item["before"] = describe(old)
+            if new:
+                item["after"] = describe(new)
+            if action == "add" and sources.get(new.data):
+                item["move_from"] = sources[new.data].pop()
+                moves[item["move_from"]] = name
+            elif name in moves:
+                item["move_to"] = moves[name]
+            elif (old or new).data is not None:
+                diff = text_diff(old.data if old else b"", new.data if new else b"", budget)
+                if diff:
+                    item["diff"] = diff
+                    budget -= len(diff)
+            changes.append(item)
+    return changes
+
+
+@contextmanager
+def pinned_target(root, identity, name, directories):
+    with ExitStack() as stack:
+        parent = stack.enter_context(directory(root, identity))
+        path = Path(name)
+        for part in reversed(path.parents):
+            if part.parts:
+                parent = stack.enter_context(directory(parent / part.name, directories[part.as_posix()]))
+        yield parent / path.name
+
+
+def publish_file(target, old, new):
+    """Claim the old name, check the claimed bytes, and never replace a competing destination."""
+    scratch = Path(mkdtemp(prefix=".shell-agent-", dir=target.parent))
+    staged = scratch / "new"
+    backup = scratch / "original"
+    try:
+        if new:
+            with staged.open("xb") as stream:
+                stream.write(new.data)
+            if old and os.name != "nt":
+                staged.chmod(old.mode & 0o777)
+            elif os.name != "nt":
+                staged.chmod(0o600)
+            if read_file(staged, staged.lstat(), MAX_BYTES).data != new.data:
+                raise ValueError("Staged bytes did not match the reviewed file.")
+        if old:
+            if read_file(target, target.lstat(), MAX_BYTES) != old:
+                raise ValueError(f"Source changed after review: {target.name!r}")
+            target.rename(backup)
+            claimed = read_file(backup, backup.lstat(), MAX_BYTES)
+            if claimed.identity[:5] != old.identity[:5] or claimed.data != old.data:
+                raise ValueError(f"Source changed during publication: {target.name!r}")
+        if new:
+            os.link(staged, target)
+            staged.unlink()
+            if read_file(target, target.lstat(), MAX_BYTES).data != new.data:
+                raise ValueError(f"Published bytes changed: {target.name!r}")
+        if old:
+            if read_file(backup, backup.lstat(), MAX_BYTES) != claimed:
+                raise ValueError(f"Original changed during publication: {target.name!r}")
+            backup.unlink()
+    finally:
+        staged.unlink(missing_ok=True)
+        if os.path.lexists(backup):
+            try:
+                os.link(backup, target, follow_symlinks=False)
+                backup.unlink()
+            except OSError as error:
+                raise ValueError(f"Conflict at {target.name!r}. Original retained in sibling "
+                                 f"{scratch.name}/original. Check both files.") from error
+        scratch.rmdir()
+
+
+def apply_changes(run, identity, before, after, changes, cancelled):
+    run.record_updates(changes)
+    root = run.workspace
+    if snapshot(root, identity, cancelled) != before:
+        raise ValueError("The workspace changed during review. Generate a fresh preview.")
+    if changes_for(before, after) != changes:
+        raise ValueError("The staged contents changed after review.")
+    directories = {name: entry.identity for name, entry in before.items() if entry.data is None}
+    deadline = monotonic() + STAGE_SECONDS
+    for item in changes:
+        check_time(deadline, cancelled)
+        name = item["path"]
+        old, new = before.get(name), after.get(name)
+        with pinned_target(root, identity, name, directories) as target:
+            run.mark_update(name, "unknown")
+            if new and new.data is None:
+                target.mkdir(mode=0o700)
+                info = target.lstat()
+                if not local_directory(info):
+                    raise ValueError(f"Unexpected directory replacement: {name!r}")
+                directories[name] = info.st_dev, info.st_ino
+            elif old and old.data is None:
+                info = target.lstat()
+                if not local_directory(info) or (info.st_dev, info.st_ino) != old.identity:
+                    raise ValueError(f"Directory changed after review: {name!r}")
+                target.rmdir()
+            else:
+                publish_file(target, old, new)
+            if new is None and os.path.lexists(target):
+                raise ValueError(f"Removed path was recreated: {name!r}")
+            run.mark_update(name, "applied")
+    observed = snapshot(root, identity, cancelled)
+    if observed.keys() != after.keys() or any(observed[p].data != after[p].data for p in after):
+        raise ValueError("The workspace does not match the reviewed result. Check concurrent edits.")
+
+
+def format_changes(items):
+    lines = []
+    for item in items:
+        lines.append(f"{item['action'].upper()}  {item['path']!r}")
+        if "move_from" in item:
+            lines.append(f"Move from {item['move_from']!r}")
+        if "move_to" in item:
+            lines.append(f"Move to {item['move_to']!r}")
+        for label in ("before", "after"):
+            if label in item:
+                info = item[label]
+                summary = "directory" if info["type"] == "directory" else f"{info['bytes']} bytes, SHA-256 {info['sha256']}"
+                lines.append(f"{label.title()}  {summary}")
+        if "diff" in item:
+            lines.append(item["diff"].rstrip("\n"))
+        lines.append("")
+    return "\n".join(lines)

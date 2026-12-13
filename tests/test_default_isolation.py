@@ -26,7 +26,7 @@ class DefaultIsolationTests(unittest.TestCase):
         sandbox = SimpleNamespace(resolve=Mock(return_value=PurePosixPath("/usr/bin/cat")),
                                   guest_workspace="/workspace", effects="read-only workspace; no network",
                                   workspace_identity=(1, 2))
-        result = ProcessResult(0, b"approved", b"", 0.01, False)
+        result = ProcessResult(0, b"approved", b"", 0.01, False, trees=({}, {}))
         previews = []
         for generated in (False, True):
             for accepted in (False, True):
@@ -44,7 +44,7 @@ class DefaultIsolationTests(unittest.TestCase):
                         self.assertEqual(prompt, "Run once? [y/N] ")
                         launch.assert_not_called()
                         preview = json.loads(output[-1])
-                        self.assertEqual(preview["policy"], "isolated")
+                        self.assertEqual(preview["policy"], "workspace")
                         self.assertEqual(preview["cwd"], "/workspace")
                         self.assertEqual(preview["arguments"], ["two words.txt"])
                         previews.append(preview)

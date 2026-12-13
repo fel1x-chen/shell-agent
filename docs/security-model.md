@@ -30,15 +30,15 @@ flowchart TD
 | Route | Effective access | Residual risk |
 | --- | --- | --- |
 | Restricted operations | Specific checks for eligible Git reads and built-in operations such as file queries, CSV projection and report export. | These operations run locally. Each depends on its own input and target validation. |
-| Windows Sandbox | Fresh guest, built-in Windows PowerShell, read-only project copy, private temporary data and disabled guest networking. | Guest SYSTEM privileges apply inside the VM. Guest tools, paths and temporary files can differ from the host. |
-| Linux Bubblewrap | Read-only workspace and runtime mounts, private temporary storage and socket restrictions. | Requires usable namespaces, Bubblewrap and seccomp. Files exposed in the workspace can be read. |
+| Windows Sandbox | Fresh guest, built-in Windows PowerShell, private project copy, private temporary data and disabled guest networking. | Guest SYSTEM privileges apply inside the VM. Guest tools, paths and temporary files can differ from the host. |
+| Linux Bubblewrap | Writable private project copy or explicit read-only workspace, read-only runtime mounts, private temporary storage and socket restrictions. | Requires usable namespaces, Bubblewrap and seccomp. Files exposed in the workspace can be read. |
 | Explicit Host | The process runs with current-account permissions. | Scripts can access unrelated files, network services and credentials. Approval cannot enumerate every downstream action. |
 
-If required isolation is unavailable, launch stops. Eligible isolated commands can stage one new UTF-8 text file up to 256 KiB. Publication requires a successful exit and a second review of the destination, preview, size and SHA-256 digest. Declining this review discards the staged export. Earlier approved effects can remain.
+If required isolation is unavailable, launch stops. In the read-only sandbox, an isolated command can stage one new UTF-8 text file up to 256 KiB. Publication requires a successful exit and a second review of the destination, preview, size and SHA-256 digest. Declining this review discards the staged export.
 
 The separate HTTPS fetch operation accepts a user-specified public URL and new workspace filename. It binds the connection to a checked address, rejects redirects and uses separate network and publication decisions. The sandbox network policy does not govern the application's own DeepSeek requests. [Download limits](usage.md#reviewed-workspace-files)
 
-General writable Workspace mode is [planned](../CHECKLIST.md#current-priority). Selecting a directory today sets the working directory. Host access remains account-wide.
+By default a general command can edit only a private copy of the selected workspace. A successful exit enables a second review of added, changed and removed paths. Removals require an additional confirmation. The host rechecks the root, sources and reviewed bytes, pins directories, uses exclusive creation and reads back published files. Changes apply individually. Cancellation, conflicts and crashes can leave partial results. See [workspace limits](usage.md#command-sandbox). Host access remains account-wide.
 
 ## Defense in depth
 

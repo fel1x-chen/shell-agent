@@ -8,7 +8,7 @@
 | Review a command you already know | Enter it in **Commands** | `shell-agent run git status --short` |
 | Review a short sequence of related steps | Select **Review plan** when offered | `shell-agent task --stepwise "Show Git version and then inspect Git status"` |
 
-A preview lets you check the command before execution. Selecting a workspace sets the working directory. General sandbox commands currently see read-only project data. See [sandbox limits](#command-sandbox) and [reviewed file exports](#reviewed-workspace-files).
+Select a workspace and check the exact command before execution. Default runs eligible general commands on a private copy. See [sandbox limits](#command-sandbox) and [reviewed file exports](#reviewed-workspace-files).
 
 ## Quick Start
 
@@ -143,7 +143,22 @@ Select a workspace and use Chat or `shell-agent task --stepwise` in Default mode
 
 ## Command sandbox
 
-Use `--require-isolation` with `run` or `task`, or select **Require OS isolation** under execution permissions in the desktop app, when you want to require this profile even for commands eligible for the default restricted review. Capability checks stop the command before launch if the required sandbox is unavailable.
+| Selection | What runs |
+| --- | --- |
+| Default | Built-in operations and restricted Git checks keep their own policies. Eligible general commands use a private writable workspace copy. |
+| **Require workspace copy** or `--workspace` | Require the private copy even for commands that could otherwise run locally. Write to relative project paths. |
+| **Read-only sandbox** or `--require-isolation` | Require a read-only project. A named `--sandbox-output` also selects this profile. |
+| **Use current account permissions** or `--host` | Approved commands can immediately modify real files and use the network. |
+
+These options apply to `run`, `chat` and `task`. If the requested isolation cannot be enforced, execution stops. Neither sandbox has network access.
+
+Try this in a small test folder. On Windows use `shell-agent run powershell -NoProfile -NonInteractive -Command "New-Item -ItemType Directory -Path one,two,three"`. On Linux use `shell-agent run mkdir one two three`. Approve the command, inspect the three proposed additions and decline publication. The original directory stays unchanged. Run again and approve both prompts to create the directories.
+
+**Workspace review.** After a successful exit, review relative paths, small UTF-8 diffs and file sizes and hashes. A matching removal and addition with identical bytes appears as a move. Removing originals requires separate confirmation before any change is applied. Declining either review discards the entire set. Metadata-only changes are ignored. Only the selected project is copied back, never guest temporary files.
+
+Select a folder with at most 2,048 entries, 32 levels and 32 MiB of regular files. Each staging pass has a 15-second budget. Growth is sampled during execution and checked at collection. This does not impose a hard disk quota. Links, junctions, unsupported file types and file-to-directory replacements stop publication. Use a smaller workspace or the read-only profile for inspection.
+
+Application is per path. Conflicts stop the batch. Check **Run history** for applied, pending or unknown paths after an interruption. Inspect any retained original reported by the app. A successful process exit alone does not mean publication succeeded.
 
 ### Linux
 
@@ -154,8 +169,8 @@ shell-agent run ls -la
 shell-agent run --require-isolation git status --short
 ```
 
-- The project directory is mounted read-only at `/workspace`. Use relative file arguments. The sandbox exposes system runtime files under `/usr` and the system binary and library paths as read-only.
-- A command can write to its private `/tmp`. That directory is discarded on exit and does not carry between steps. Files in the host project are read-only in this mode.
+- The project appears at `/workspace`. The default mount contains a disposable copy. The read-only profile mounts the project read-only. System runtime files under `/usr` and the system binary and library paths are read-only.
+- Private `/tmp` is discarded on exit. Only reviewed workspace changes or the explicit export can reach the host.
 - The sandbox disables TCP, UDP and Unix socket creation. Host listener inspection and report export are unavailable in this mode.
 
 To export one new workspace file, enter its name in **Sandbox output** or use
@@ -185,7 +200,7 @@ Instance startup and a guest PowerShell readiness check share a 75-second deadli
 shell-agent run powershell -NoProfile -NonInteractive -Command 'Get-ChildItem -Force'
 ```
 
-The process runs as SYSTEM inside the guest. The VM receives a read-only project copy. Reparse points and hard-linked files are skipped when making the copy. Use relative project paths. Network, clipboard and device redirection are disabled. The VM has private temporary storage and a per-run writable result directory. A fresh VM starts for each command and stops before Shell Agent collects stdout, stderr, and the exit status. Programs installed on the host are unavailable in the guest.
+The process runs as SYSTEM inside the guest. The VM receives a private project copy. The read-only profile skips reparse points and hard-linked files. Writable staging rejects them. Use relative project paths. Network, clipboard and device redirection are disabled. A fresh VM starts for each command and stops before collection. Host-installed programs are unavailable in the guest.
 
 In desktop **Commands**, enter a new filename in **Sandbox output** to collect one UTF-8 text file up to 256 KiB. Write it to the guest path displayed above the review button. The CLI takes the same option before the command.
 

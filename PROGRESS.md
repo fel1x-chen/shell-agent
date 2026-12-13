@@ -2,6 +2,10 @@
 
 ## 2026-12-13
 
+- Milestone 2 passed on real Windows Sandbox and Linux Bubblewrap. `src/shell_agent/{execution,chat,planner,tasks,desktop,__main__}.py` default eligible commands to private copies. `tests/test_workspace_changes.py` verifies journal recovery and rejects an invalid private tree after exit 0. The focused 70-case suite passed 68 on Windows and 65 on Linux with platform skips. Both also passed the added collection check. `README.md` and `docs/{usage,security-model,project-overview}.md` cover limits and partial updates.
+
+- `src/shell_agent/{tasks,workspace_changes,desktop,state}.py` show diffs and hashes before publication. `tests/test_{workspace_changes,desktop}.py` cover separate removal consent, discard, source changes, links and conflicts. Qt exercised a move and three new directories on both systems with three independent decisions.
+
 - `src/shell_agent/{execution,sandbox,windows_sandbox,workspace_changes}.py` stage bounded private trees. Real Windows Sandbox and Debian Bubblewrap runs in `tests/test_workspace_changes.py` created three directories, changed a copied file and failed outside access and socket checks. Both original trees stayed intact. Guest growth is sampled, not a disk quota.
 
 - `src/shell_agent/{execution,state,tasks}.py` consume the approved digest at launch and recheck working directory and executable identities. `tests/test_{state,audit,sandbox_publication}.py` cover substitutions, replay and platform-specific guest paths. Linux passed 29 tests, Windows passed 27 with two Linux skips. The Windows test runner needed a clean Git environment for temporary repositories.

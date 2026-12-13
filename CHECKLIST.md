@@ -2,7 +2,7 @@
 
 ## Current priority
 
-**Milestone 2.** Bind approvals to the exact command and scope before enabling staged workspace writes. Keep direct input model-free and retain the existing read-only default until both platforms pass.
+**Milestone 3.** Correct a failed generated command at most once, require new approval and verify the requested result.
 
 Work through the six milestones in order. Link passing evidence before checking an item. The [user guide](docs/usage.md) covers shipped behavior. The [architecture](docs/project-overview.md) defines scope and deferred features.
 
@@ -29,9 +29,9 @@ Work through the six milestones in order. Link passing evidence before checking 
 
 - [x] Bind scope, working directory, executable, arguments, script and targets to the originating run. A change invalidates approval. Preserve explicit isolation requirements and stop before launch when unavailable. [Approval checks](tests/test_state.py) · [Replacement and isolation tests](tests/test_audit.py)
 - [x] On Windows Sandbox and Linux Bubblewrap, run an approved command that creates three folders in a private copy. Verify that direct host writes, reads outside the permitted data and network access fail. Bound staging size and time. [Native containment fixture](tests/test_workspace_changes.py)
-- [ ] Preview additions, edits, moves and deletions. Show relative paths, text diffs and binary sizes or hashes. Require approval before applying the change set and separate confirmation for deletions. Discard once and compare the untouched host tree.
-- [ ] Recheck the root, source identities, staged bytes and destination conflicts before applying. Test an escaping link or junction, a changed source and a conflicting filename. Preserve concurrent edits.
-- [ ] Interrupt a multi-file update and identify every applied or pending change. Read back published files, clean staging and distinguish command success from publication success. Enable Workspace by default only after both platforms pass.
+- [x] Preview additions, edits, moves and deletions. Show relative paths, text diffs and binary sizes or hashes. Require approval before applying the change set and separate confirmation for deletions. Discard once and compare the untouched host tree. [Review and discard](tests/test_workspace_changes.py) · [Desktop](tests/test_desktop.py)
+- [x] Recheck the root, source identities, staged bytes and destination conflicts before applying. Test an escaping link or junction, a changed source and a conflicting filename. Preserve concurrent edits. [Conflict fixtures](tests/test_workspace_changes.py)
+- [x] Interrupt a multi-file update and identify every applied or pending change. Read back published files, clean staging and distinguish command success from publication success. Enable Workspace by default only after both platforms pass. [Interruption, read-back and native CLI](tests/test_workspace_changes.py) · [Default routing](tests/test_default_isolation.py)
 
 ## 3. Bounded error recovery
 

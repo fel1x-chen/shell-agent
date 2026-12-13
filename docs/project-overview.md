@@ -26,7 +26,7 @@ The desktop and CLI share the same policy. Session state keeps each proposal, ap
 ## Current behavior
 
 - Chat answers questions and previews commands. **Review latest command** and CLI `/run` submit a preview for local review. **Review plan** opens the stepwise task view. Direct input is available through **Commands** and `shell-agent run`.
-- The default policy supports bounded local operations and routes eligible general commands to Windows Sandbox or Linux Bubblewrap. Isolated commands see read-only project data, private temporary storage and no network. Windows Sandbox provides the guest's built-in PowerShell. A reviewed export can publish one bounded UTF-8 file.
+- Default uses bounded local operations for supported reads and specific publishers. General commands run on a private workspace copy in Windows Sandbox or Linux Bubblewrap. The guest has private temporary storage and no network. Windows Sandbox provides built-in PowerShell.
 - Explicit Host access grants the process the current account's file and network permissions. The preview can identify the command without predicting every path a script will access.
 - TCP reports, log archives, CSV projection and scoped HTTPS downloads remain supported examples of controlled operations and artifact checks. [User guide](usage.md)
 
@@ -34,7 +34,7 @@ The desktop and CLI share the same policy. Session state keeps each proposal, ap
 
 Focus development on command accuracy, controlled workspace writes, bounded command repair, consistent CLI and desktop review, reproducible evaluation and release packaging. The [implementation checklist](../CHECKLIST.md#current-priority) defines the acceptance checks.
 
-The proposed **Read Only**, **Workspace** and **Host** choices describe what a user authorizes. OS isolation enforces the applicable limits. Workspace commands would run against a private writable copy. A second decision would apply the reviewed changes to the selected host directory. Both platforms must demonstrate containment and publication integrity before Workspace becomes the default.
+**Workspace** is the default for eligible general commands. The host checks the private tree after exit, presents a diff, requires a separate decision for removals and journals the outcome per path. **Read-only sandbox** keeps the project read-only and supports a separately reviewed single-file export. **Host** uses the current account. [Scope and limits](usage.md#command-sandbox)
 
 Limit environment inspection to facts needed for the command. Use official command references for general syntax and reviewed installed help for version-specific flags. A failed command may lead to a suggested correction with a fresh review. A refusal ends that action.
 

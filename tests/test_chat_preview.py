@@ -184,7 +184,7 @@ class ChatPreviewTests(unittest.TestCase):
             self.assertEqual(run_command(run, arguments, lambda _: False, direct.append, lambda *_: None), 1)
             self.assertEqual(chat_spec, json.loads(direct[0]))
         self.assertEqual(chat_spec["arguments"], arguments[1:])
-        self.assertEqual(chat_spec["policy"], "isolated")
+        self.assertEqual(chat_spec["policy"], "workspace")
         self.assertFalse(any(e["event"] == "launch_requested"
                              for row in state.history(run.session) for e in row["events"]))
 

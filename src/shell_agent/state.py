@@ -57,6 +57,8 @@ class State:
             CREATE TABLE IF NOT EXISTS run_kinds(run_id TEXT PRIMARY KEY, kind TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS removed_desktop_runs(run_id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS outputs(run_id TEXT, content TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS workspace_updates(
+                run_id TEXT, path TEXT, action TEXT, status TEXT, PRIMARY KEY(run_id, path));
         """)
         with self.transaction():
             version = self.db.execute("PRAGMA user_version").fetchone()[0]
@@ -141,6 +143,7 @@ class State:
             self.db.execute("DELETE FROM chat_turns WHERE session=?", (sid,))
             self.db.execute("UPDATE untitled_sessions SET first_message=NULL WHERE session=?", (sid,))
             self.db.execute("DELETE FROM outputs WHERE run_id IN (SELECT id FROM runs WHERE session=?)", (sid,))
+            self.db.execute("DELETE FROM workspace_updates WHERE run_id IN (SELECT id FROM runs WHERE session=?)", (sid,))
             if action == "delete":
                 active = self.active_session_id() == sid
                 index = ids.index(sid)
@@ -237,8 +240,17 @@ class State:
                     if "digest" not in data and any(key in data for key in ("revision", "arguments", "destination", "script")):
                         item["details"] = json.dumps(audit_spec(data))
                 events.append(item)
-            history.append(dict(row, pending=pending, events=events, output=[]))
+            record = dict(row, pending=pending, events=events, output=[])
+            updates = self.workspace_updates(row["id"])
+            if updates:
+                record["changes"] = updates
+            history.append(record)
         return history
+
+    def workspace_updates(self, run_id):
+        return [dict(row) for row in self.db.execute(
+            "SELECT status,action,path FROM workspace_updates WHERE run_id=? ORDER BY rowid", (run_id,)
+        )]
 
 
 @dataclass(frozen=True)
@@ -248,6 +260,15 @@ class Run:
     controller: str
     session: str
     workspace: Path
+
+    def record_updates(self, changes):
+        with self.state.transaction():
+            self.state.db.executemany("INSERT INTO workspace_updates VALUES(?,?,?,'pending')",
+                                      [(self.id, item["path"], item["action"]) for item in changes])
+
+    def mark_update(self, path, status):
+        self.state.db.execute("UPDATE workspace_updates SET status=? WHERE run_id=? AND path=?",
+                              (status, self.id, path))
 
     def context(self):
         row = self.state.db.execute(

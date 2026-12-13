@@ -190,13 +190,41 @@ class DesktopTests(unittest.TestCase):
         ui = self.ui
         for group in (ui.chat_permissions, ui.task_permissions, ui.command_permissions):
             self.assertEqual(group.checkedId(), PermissionMode.DEFAULT)
-            for mode in (PermissionMode.HOST, PermissionMode.ISOLATED, PermissionMode.DEFAULT):
+            for mode in (PermissionMode.HOST, PermissionMode.ISOLATED, PermissionMode.WORKSPACE, PermissionMode.DEFAULT):
                 group.button(mode).click()
                 self.assertEqual(group.checkedId(), mode)
                 self.assertEqual(sum(choice.isChecked() for choice in group.buttons()), 1)
                 self.assertTrue(ui.stepwise.isChecked())
                 group.button(mode).click()
                 self.assertEqual(group.checkedId(), mode)
+
+    def test_workspace_review_shows_literal_diff_and_can_be_discarded(self):
+        from shell_agent.desktop import PermissionMode
+        from shell_agent.execution import ProcessResult
+        from shell_agent.tasks import sandbox_backend
+        from shell_agent.workspace_changes import Entry
+
+        ui = self.ui
+        ui.command_permissions.button(PermissionMode.WORKSPACE).click()
+        self.assertFalse(ui.command_output.isEnabled())
+        ui.command_line.setText("powershell" if os.name == "nt" else "true")
+        info = self.folder.stat()
+        backend = sandbox_backend()(self.folder, (info.st_dev, info.st_ino), Path("unused"))
+        result = ProcessResult(0, b"", b"", 0.1, False, trees=({}, {"sample.txt": Entry(b"<sample>", (), 0, 0)}))
+        with patch("shell_agent.tasks.prepare_isolation", return_value=backend), \
+                patch("shell_agent.tasks.execute", return_value=(result, "exited")) as launch:
+            ui.submit_button.click()
+            self.wait_review()
+            self.assertIn("writable", ui.review_permissions.text())
+            ui.approve.click()
+            self.wait_review()
+            self.assertIn("sample.txt", ui.review_preview.toPlainText())
+            self.assertIn("+<sample>", ui.review_preview.toPlainText())
+            ui.decline.click()
+            self.wait_done()
+            self.assertEqual(launch.call_count, 1)
+        self.assertFalse((self.folder / "sample.txt").exists())
+        self.assertIn("Discarded", ui.output.toPlainText())
 
     def test_changing_command_permission_cancels_pending_review(self):
         from shell_agent.desktop import PermissionMode

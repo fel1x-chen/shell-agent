@@ -25,9 +25,11 @@ def main():
     for entry in (direct, task, conversation):
         permissions = entry.add_mutually_exclusive_group()
         permissions.add_argument("--require-isolation", action="store_true",
-                                 help="Require enforced file and network restrictions")
+                                 help="Require an isolated read-only workspace with no network")
         permissions.add_argument("--host", action="store_true",
                                  help="Review commands with current-account file and network access")
+        permissions.add_argument("--workspace", action="store_true",
+                                 help="Run on an isolated writable copy and review changes before applying")
     direct.add_argument("--sandbox-output", metavar="NAME",
                         help="Review one text file for publication from the OS sandbox")
     task.add_argument("request", help="Task in English or Chinese")
@@ -61,8 +63,8 @@ def main():
     if args.mode == "task" and args.expect_output is not None:
         if not args.stepwise or not args.expect_output.strip():
             task.error("--expect-output requires --stepwise and non-blank text")
-    if args.mode == "run" and args.sandbox_output is not None and args.host:
-        direct.error("--sandbox-output cannot be combined with --host")
+    if args.mode == "run" and args.sandbox_output is not None and (args.host or args.workspace):
+        direct.error("--sandbox-output cannot be combined with --host or --workspace")
     if args.mode == "desktop":
         try:
             from .desktop import main as desktop_main
@@ -77,7 +79,7 @@ def main():
         if args.mode == "chat":
             from .chat import chat
             return chat(state, rag=not args.no_rag, hybrid=args.hybrid, host=args.host,
-                        require_isolation=args.require_isolation)
+                        require_isolation=args.require_isolation, workspace_write=args.workspace)
         if args.mode == "session":
             if args.action == "list":
                 print(json.dumps([dict(row) for row in state.sessions()], indent=2))
@@ -103,16 +105,18 @@ def main():
                 raise error
             return workspace_files(run, request, confirm, print, write)
         sandbox = None
-        if args.mode == "task" and args.require_isolation:
+        if args.mode == "task" and (args.require_isolation or args.workspace):
             sandbox = prepare_isolation(run, lambda message: print(message, file=sys.stderr))
             if sandbox is None:
                 return 2
         if args.mode == "task":
             return natural_task(run, args.request, args.model, confirm, print, write,
                                 stepwise=args.stepwise, expected_report=args.expect_report,
-                                expected_output=args.expect_output, host=args.host, sandbox=sandbox, clarify=clarify)
+                                expected_output=args.expect_output, host=args.host, sandbox=sandbox, clarify=clarify,
+                                workspace_write=args.workspace)
         return run_command(run, args.command, confirm, print, write, host=args.host,
-                           require_isolation=args.require_isolation, export_name=args.sandbox_output)
+                           require_isolation=args.require_isolation, export_name=args.sandbox_output,
+                           workspace_write=args.workspace)
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2

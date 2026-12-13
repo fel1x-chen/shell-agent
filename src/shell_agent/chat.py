@@ -137,7 +137,7 @@ def requests_pipeline(question):
                           r"|管道命令|(?:使用|用|通过|写|给)[^。！？]{0,12}管道", question, re.I))
 
 
-def preview_issue(result, paths, pipeline, *, host):
+def preview_issue(result, paths, pipeline, *, host, workspace_write=False, read_only=True):
     if result.command is None:
         return None
     if paths and omits_workspace_file(result, paths):
@@ -149,7 +149,11 @@ def preview_issue(result, paths, pipeline, *, host):
     )
     script = result.command[-1]
     unquoted = re.sub(r"""'(?:[^']|'')*'|"(?:\\.|[^"])*"|[\\`].""", "x", script)
-    if not host and result.target_scope != "host":
+    if workspace_write and result.sandbox_output is not None:
+        return "Use a relative workspace path and omit sandbox_output."
+    if not host and not workspace_write and result.target_scope != "host" and (
+        read_only or result.sandbox_output or result.target_scope == "guest"
+    ):
         if result.sandbox_output:
             destination = str(sandbox_backend().guest_export / result.sandbox_output)
             if not re.search(re.escape(destination) + r"""(?=$|[\s'";,)])""", script):
@@ -166,7 +170,7 @@ def preview_issue(result, paths, pipeline, *, host):
 
 
 def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=False, on_text=None,
-        run_id=None, offer_tasks=False, host=False, require_isolation=False):
+        run_id=None, offer_tasks=False, host=False, require_isolation=False, workspace_write=False):
     system = platform.system()
     shell = shell_name()
     first_message = state.title_source(session, question)
@@ -205,8 +209,8 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     if host:
         instruction += " The user selected current-account access. Use the selected host workspace."
     else:
-        instruction += sandbox_output_instructions()
-        if require_isolation:
+        instruction += sandbox_output_instructions(workspace_write or not require_isolation)
+        if require_isolation or workspace_write:
             instruction += " OS isolation is mandatory for every proposed command."
         else:
             instruction += " Restricted Git status and version checks can run locally without a guest."
@@ -319,12 +323,13 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     if notes:
         add_references(messages, notes)
     result = reply(client, messages, on_text=on_text, offer_tasks=offer_tasks)
-    issue = preview_issue(result, exact_paths, pipeline, host=host)
+    scope = dict(host=host, workspace_write=workspace_write, read_only=require_isolation)
+    issue = preview_issue(result, exact_paths, pipeline, **scope)
     if issue:
         context["correction"] = issue
         messages[-1]["content"] = json.dumps({"current_message": question, **context}, ensure_ascii=False)
         result = reply(client, messages, on_text=on_text, offer_tasks=offer_tasks)
-        if preview_issue(result, exact_paths, pipeline, host=host):
+        if preview_issue(result, exact_paths, pipeline, **scope):
             explanation = ("生成的命令没有保留指定的文件名、导出路径或管道形式，请核对要求。"
                            if re.search(r"[\u3400-\u9fff]", question)
                            else "The preview lost a requested filename, export path or pipeline. Please check the request.")
@@ -352,7 +357,7 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     return result, notes
 
 
-def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False):
+def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False, workspace_write=False):
     key = os.getenv("DEEPSEEK_API_KEY")
     if not key:
         print("Set DEEPSEEK_API_KEY to start a chat.", file=sys.stderr)
@@ -381,12 +386,13 @@ def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False):
                     proposal, pending_command = pending_command, None
                     run_command(step, proposal.command, confirm, print, write, host=host,
                                 require_isolation=require_isolation, target_scope=proposal.target_scope,
-                                export_name=proposal.sandbox_output)
+                                export_name=proposal.sandbox_output, workspace_write=workspace_write)
                     continue
                 pending_command = None
                 try:
                     result, notes = ask(state, run.session, client, question, workspace=run.workspace,
-                                        rag=rag, hybrid=hybrid, host=host, require_isolation=require_isolation)
+                                        rag=rag, hybrid=hybrid, host=host, require_isolation=require_isolation,
+                                        workspace_write=workspace_write)
                 except ValueError:
                     print("The model returned an invalid reply. Try sending your message again.", file=sys.stderr)
                     continue

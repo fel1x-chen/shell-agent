@@ -27,6 +27,7 @@ from .sandbox import IsolationUnavailable, LinuxSandbox
 from .workspace_files import FileRequest, SEARCH_FILES, SIZE_ENTRIES, TEXT_BYTES, explicit_size_glob, file_results, format_results, reviewed_selection, select_files, target_directory
 from .windows_sandbox import EXPORT_LIMIT, WindowsSandbox
 from .tool_help import approved_tool_arguments, binary_fingerprint, explicitly_named
+from .workspace_changes import apply_changes, changes_for, format_changes
 
 
 SUPPORTED_TASKS = ("Built-in tasks: Git version, Git status, local TCP listeners with optional JSON export, "
@@ -34,7 +35,10 @@ SUPPORTED_TASKS = ("Built-in tasks: Git version, Git status, local TCP listeners
 
 
 def review(run, operation, details, prompt, confirm, show):
-    show(json.dumps(details, indent=2))
+    if operation == "workspace_changes" and show is print:
+        show(f"Workspace: {details['cwd']}\n{details['effects']}\n{format_changes(details['changes'])}")
+    else:
+        show(json.dumps(details, indent=2))
     spec = run.review(operation, details)
     return run.decide(spec, confirm(prompt))
 
@@ -81,12 +85,18 @@ HOST_SCOPE_MESSAGE = ("This request needs data from the host computer. Isolation
 
 def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None, sandbox=None,
                 require_isolation=False, target_scope=None, expected_binary=None, export_name=None,
-                standalone_task=False, diagnose_failure=False, observation_limit=4096):
+                standalone_task=False, diagnose_failure=False, observation_limit=4096, workspace_write=False):
     op = "command"
     if command == ["git", "--version"]:
         op = "git_version"
     elif command[:2] == ["git", "status"]:
         op = "git_status"
+    if workspace_write:
+        if host or export_name is not None:
+            run.transition("planning", "invalid", "conflicting_permissions", op, done=True)
+            show("Choose Workspace alone. Write relative paths in the private project copy.")
+            return 2
+        require_isolation = True
     if export_name is not None:
         if host or not export_filename_valid(export_name):
             run.transition("planning", "invalid", "invalid_sandbox_output", op, done=True)
@@ -128,6 +138,7 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
                 if sandbox is None:
                     return 2
                 proposal = propose(command, run.workspace, sandbox=sandbox)
+                workspace_write = True
     except (PolicyError, FileNotFoundError) as error:
         event = error.decision if isinstance(error, PolicyError) else "unsupported"
         reason = error.reason if isinstance(error, PolicyError) else "executable_missing"
@@ -137,6 +148,8 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         run.transition("planning", event, event, op, done=True, details=details)
         show(str(error))
         return 2
+    if workspace_write:
+        proposal = replace_proposal(proposal, policy="workspace")
     if export_name is not None:
         proposal = replace_proposal(proposal, export_name=export_name)
         show(f"Write the output to {sandbox.guest_export / export_name}. A second approval will publish it "
@@ -164,10 +177,31 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
             raise Denied("The executable changed after approval. Start a new task.")
         result, event = (execute(proposal, run) if cancelled is None
                          else execute(proposal, run, cancelled=cancelled))
-    except (OSError, Denied, IsolationUnavailable, subprocess.TimeoutExpired) as error:
+    except (InterruptedError, KeyboardInterrupt):
+        run.transition("running cancelling", "cancelled", "cancelled", op, done=True)
+        show("Cancelled. Check any partial effects before trying again.")
+        return 130
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         run.transition("running cancelling", "failed", "launch_failed", op, done=True)
         show(str(error))
         return 1
+    if workspace_write and event == "exited" and result.returncode == 0:
+        write(result.stdout, result.stderr)
+        show(f"Exit 0 | private workspace closed | {result.elapsed:.3f}s")
+        if result.truncated:
+            show(f"Output truncated to {OUTPUT_LIMIT} bytes per stream.")
+        if result.collection_error:
+            run.transition("running", "failed", "workspace_collection_failed", op, result=0, done=True)
+            show(f"Command succeeded. Cannot collect the private changes. {result.collection_error} No changes applied.")
+            return 1
+        status, changes = publish_workspace(run, proposal, result.trees, confirm, show, cancelled)
+        if status == 0 and observed is not None:
+            observed.append({"operation": op, "exit_code": 0, "changes": changes,
+                             "verification": "workspace_read_back" if changes else "exit_zero",
+                             "stdout": decode_output(result.stdout[:observation_limit]),
+                             "stderr": decode_output(result.stderr[:observation_limit]),
+                             "output_truncated": result.truncated or max(len(result.stdout), len(result.stderr)) > observation_limit})
+        return status
     if export_name is not None and event == "exited" and result.returncode == 0:
         write(result.stdout, result.stderr)
         show(f"Exit 0 | sandbox stopped | {result.elapsed:.3f}s")
@@ -215,6 +249,55 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
     if audit_event == "verification_failed":
         show("Git exited successfully but did not report a version.")
     return {"cancelled": 130, "timed_out": 124}.get(event, status)
+
+
+def publish_workspace(run, proposal, trees, confirm, show, cancelled):
+    operation = "workspace_changes"
+    before, after = trees
+    try:
+        changes = changes_for(before, after)
+    except ValueError as error:
+        run.transition("running", "failed", "workspace_diff_failed", operation, done=True)
+        show(f"No changes applied. {error}")
+        return 1, []
+    if not changes:
+        run.transition("running", "executed", "workspace_unchanged", operation, done=True, result=0)
+        show("Command executed. No file content or directory changes to apply.")
+        return 0, []
+    run.transition("running", "collected", "workspace_staged", operation, result=0)
+    identity = proposal.sandbox.workspace_identity
+    deletions = [item for item in changes if item["action"] == "delete"]
+    reviews = [("Apply these workspace changes?", changes, "Only the listed changes will be applied.")]
+    if deletions:
+        reviews.append(("Confirm removal of these originals?", deletions,
+                        "Delete these original paths, including move sources. This cannot be undone."))
+    for prompt, items, effects in reviews:
+        if cancelled and cancelled():
+            run.transition("collected", "cancelled", "cancelled", operation, done=True)
+            show("Cancelled. No workspace changes applied.")
+            return 130, []
+        details = {"policy": "workspace", "cwd": str(run.workspace), "directory_id": identity,
+                   "changes": items, "effects": effects}
+        if not review(run, operation, details, prompt + " [y/N] ", confirm, show):
+            show("Discarded the private copy. No workspace changes applied.")
+            return 1, []
+        run.claim_command(details)
+        if items is changes and deletions:
+            run.transition("running", "collected", "changes_approved", operation)
+    try:
+        apply_changes(run, identity, before, after, changes, cancelled)
+    except (KeyboardInterrupt, OSError, ValueError) as error:
+        stopped = isinstance(error, (KeyboardInterrupt, InterruptedError))
+        phase, code = ("cancelled", 130) if stopped else ("failed", 1)
+        run.transition("running", phase, "workspace_apply_interrupted" if stopped else "workspace_apply_failed",
+                       operation, done=True, result=code)
+        show(f"The command succeeded but publication did not finish. {error}")
+        for row in run.state.workspace_updates(run.id):
+            show(f"{row['status']} · {row['action']} {row['path']}")
+        return code, []
+    run.transition("running", "completed", "workspace_verified", operation, done=True, result=0)
+    show(f"Applied and verified {len(changes)} workspace changes.")
+    return 0, [{"action": item["action"], "path": item["path"]} for item in changes]
 
 
 def filename_valid(filename, extension):
@@ -622,11 +705,16 @@ def file_verification_failure(run, problems, show):
 
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                  expected_report=None, expected_output=None, host=False, cancelled=None, sandbox=None,
-                 rag="improved", clarify=None, api_key=None, on_file_result=None, planner_context=None):
+                 rag="improved", clarify=None, api_key=None, on_file_result=None, planner_context=None,
+                 workspace_write=False):
     from openai import OpenAIError
     from pydantic import ValidationError
     from .planner import plan_task
 
+    if workspace_write and sandbox is None:
+        sandbox = prepare_isolation(run, show)
+        if sandbox is None:
+            return 2
     required_artifacts = requested_artifacts(request)
     size_glob = explicit_size_glob(request)
     stepwise = stepwise or bool(required_artifacts)
@@ -647,6 +735,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             plan = plan_task(planner_request, model, previous=run.context(), session=run.session, workspace=run.workspace,
                              observed=observed, expected_report=expected_report, expected_output=expected_output,
                              criteria=criteria, isolated=sandbox is not None, host=host, rag=rag, diagnostic=show,
+                             workspace_write=workspace_write,
                              required_artifacts=required_artifacts, clarifications=tuple(clarifications), api_key=api_key)
         except ValidationError as error:
             issues = error.errors(include_input=False, include_url=False)
@@ -791,6 +880,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         show(f"Step {index + 1} | Run {step.id}")
         first_result = len(observed)
         code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host, file_cache=file_cache,
+                          workspace_write=workspace_write,
                           cancelled=cancelled, sandbox=sandbox, on_file_result=on_file_result, user_request=task_details)
         if code != 0 and plan.diagnose_failure and observed[first_result:] and observed[-1]["exit_code"] != 0:
             from .planner import summarize_failure
@@ -1011,7 +1101,7 @@ def finish_task(run, observed, criteria, expected_report, expected_output, file_
 
 
 def apply_plan(run, plan, confirm, show, write, *, observed=None,
-               host=False, cancelled=None, sandbox=None,
+               host=False, cancelled=None, sandbox=None, workspace_write=False,
                on_file_result=None, file_cache=None, user_request=""):
     if plan.operation == "fetch_https":
         if sandbox is not None:
@@ -1063,9 +1153,11 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
         return run_command(run, plan.argv, confirm, show, write, observed=observed, host=host,
                            cancelled=cancelled, sandbox=sandbox, require_isolation=plan.requires_isolation,
                            target_scope=plan.target_scope, standalone_task=observed is None,
-                           export_name=plan.sandbox_output, diagnose_failure=plan.diagnose_failure)
+                           export_name=plan.sandbox_output, diagnose_failure=plan.diagnose_failure,
+                           workspace_write=workspace_write)
     return run_command(run, ["git", "status" if plan.operation == "git_status" else "--version"],
-                       confirm, show, write, observed=observed, cancelled=cancelled, sandbox=sandbox)
+                       confirm, show, write, observed=observed, cancelled=cancelled, sandbox=sandbox,
+                       workspace_write=workspace_write)
 
 
 def run_fetch(run, fetch, user_request, confirm, show, observed, cancelled):

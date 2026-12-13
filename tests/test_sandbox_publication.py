@@ -122,7 +122,8 @@ class SandboxPublicationTests(unittest.TestCase):
                     "sandbox_output": "last.txt", "output_files": [{"path": "last.txt", "contains": "second"}]}
             with deepseek_http_fixture(lambda _: plan) as (provider, requests):
                 result = subprocess.run(
-                    [sys.executable, "-m", "shell_agent", "task", "Save the last line of source.txt to last.txt containing second."],
+                    [sys.executable, "-m", "shell_agent", "task", "--require-isolation",
+                     "Save the last line of source.txt to last.txt containing second."],
                     input="y\ny\n", cwd=project, text=True, capture_output=True, timeout=30,
                     env={**os.environ, **provider, "XDG_STATE_HOME": str(root / "cli-state")},
                 )

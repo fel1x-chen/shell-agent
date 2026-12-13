@@ -36,7 +36,7 @@ Choose **Change workspace** to select a folder. For chat and planning, enter you
 
 ## How execution works
 
-Each step shows its operation, working directory and known targets before approval. Default mode handles bounded workspace queries and sends eligible general commands to OS isolation. Running with your account’s file and network access requires your explicit selection. A successful exit shows that the command ran. The result lists any additional checks on output or files. General workspace write access is planned for V2.0. [Permissions and platform limits](docs/usage.md#command-sandbox)
+Review the exact command, arguments and working directory before launch. Eligible general commands run offline on a private workspace copy. Inspect the diff before applying changes and confirm deletions separately. Host access requires explicit selection. [Permissions and platform limits](docs/usage.md#command-sandbox)
 
 ## Release status
 

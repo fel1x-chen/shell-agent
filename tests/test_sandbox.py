@@ -65,7 +65,7 @@ for family in (socket.AF_INET, socket.AF_UNIX):
         raise AssertionError('socket creation was allowed')
 print('isolated-workspace-verified')
 """
-            args = [sys.executable, "-m", "shell_agent", "run", "python3", "-c", fixture]
+            args = [sys.executable, "-m", "shell_agent", "run", "--require-isolation", "python3", "-c", fixture]
             env = {**os.environ, "XDG_STATE_HOME": str(folder / "state"), "DEEPSEEK_API_KEY": "fixture-key"}
             denied = subprocess.run(args, input="n\n", text=True, cwd=workspace, env=env,
                                     capture_output=True, timeout=15)
@@ -86,13 +86,13 @@ print('isolated-workspace-verified')
 
             with deepseek_http_fixture(plan_for) as (provider, requests):
                 natural = subprocess.run(
-                    [sys.executable, "-m", "shell_agent", "task", "Read project.txt"],
+                    [sys.executable, "-m", "shell_agent", "task", "--require-isolation", "Read project.txt"],
                     input="y\n", text=True, cwd=workspace, env={**env, **provider},
                     capture_output=True, timeout=20,
                 )
             self.assertEqual(natural.returncode, 0, natural.stdout + natural.stderr)
             self.assertIn("Run once? [y/N] project", natural.stdout)
-            self.assertIn("read-only workspace mounted at /workspace", requests[0]["messages"][0]["content"])
+            self.assertIn("read-only guest workspace /workspace", requests[0]["messages"][0]["content"])
 
             state = State(folder / "replacement-state")
             try:

@@ -26,6 +26,7 @@ from .desktop_theme import STYLE, THEMES, widget_palette
 from .output import decode_output
 from .sandbox import IsolationUnavailable
 from .state import State
+from .workspace_changes import format_changes
 from .tasks import export_filename_valid, natural_task, prepare_isolation, report_filename_valid, run_command, sandbox_backend
 
 
@@ -71,6 +72,7 @@ class PermissionMode(IntEnum):
     DEFAULT = 0
     ISOLATED = 1
     HOST = 2
+    WORKSPACE = 3
 
 
 def permission_choices(layout, title="Execution permissions"):
@@ -81,9 +83,11 @@ def permission_choices(layout, title="Execution permissions"):
     group = QButtonGroup(box)
     for mode, text, tooltip in (
         (PermissionMode.DEFAULT, "Default",
-         "Use the restricted policy and review eligible general commands in the OS sandbox."),
-        (PermissionMode.ISOLATED, "Require OS isolation",
-         "Only proceed when the OS can enforce file and network isolation."),
+         "Use built-in operations and restricted Git checks locally. Other commands use a private workspace copy."),
+        (PermissionMode.WORKSPACE, "Require workspace copy",
+         "Run in an isolated writable copy. Review the changes before applying them to your files."),
+        (PermissionMode.ISOLATED, "Read-only sandbox",
+         "Require OS isolation, a read-only project and no network."),
         (PermissionMode.HOST, "Use current account permissions",
          "A reviewed command can access files and the network as your account."),
     ):
@@ -107,6 +111,8 @@ def review_document(spec):
                 f'<span style="font-family: monospace; white-space: pre-wrap">{value}</span></p>')
 
     parts = []
+    if "changes" in spec:
+        parts.append(section("Workspace changes", escape(format_changes(spec["changes"]))))
     if "executable" in spec:
         title = "Interpreter" if spec.get("mode") == "shell" else "Executable"
         parts.append(section(title, literal(spec["executable"])))
@@ -174,7 +180,8 @@ def review_permissions(spec):
     policy = spec.get("policy")
     if policy == "host":
         return "Current account permissions\nCan read and change files and use the network as your account."
-    name = {"isolated": "OS isolation", "restricted": "Restricted access"}.get(policy, "Local operation")
+    name = {"isolated": "OS isolation", "restricted": "Restricted access",
+            "workspace": "Workspace"}.get(policy, "Local operation")
     return f"{name}\n{spec['effects']}" if spec.get("effects") else name
 
 
@@ -192,6 +199,7 @@ DRAFT_DEFAULTS = {
     "command_line": "", "command_output": "", "command_permissions": PermissionMode.DEFAULT,
 }
 RUN_OPERATIONS = {
+    "workspace_changes": "Review workspace changes",
     "project_csv": "Select CSV columns", "fetch_https": "Download file",
     "git_status": "git status", "git_version": "git --version", "listeners": "Inspect TCP listeners",
     "sandbox_output": "Publish sandbox output", "export": "Export TCP report", "log_archive": "Archive logs", "files": "Query workspace files",
@@ -224,6 +232,8 @@ def failure_summary(run):
             "csv_projection_failed": "Could not select these columns. Check the source header and the details below.",
             "project_csv_publish_failed": "Could not create the CSV. Check the workspace and choose a new name.",
             "launch_failed": "The execution environment failed while starting or running the command.",
+            "workspace_apply_failed": "The command succeeded. Check which changes reached the workspace below.",
+            "workspace_collection_failed": "The command succeeded, but its private changes could not be collected.",
             "planning_failed": "The planner could not produce a usable plan.",
             "sandbox_output_invalid": "The command exited successfully, but the sandbox did not return a valid file.",
             "sandbox_output_publish_failed": "The sandbox file was collected, but publication failed.",
@@ -548,6 +558,8 @@ class Desktop(QMainWindow):
         layout.addWidget(label(f"Quote paths with spaces. For pipes or redirects, use {shell} explicitly.", "muted"))
         self.command_permissions = permission_choices(layout)
         self.command_permissions.idToggled.connect(lambda _mode, checked: checked and self.edited())
+        self.command_permissions.idToggled.connect(
+            lambda _mode, checked: checked and self.show_guest_output_path(self.command_output.text()))
         self.command_line.textChanged.connect(self.edited)
         self.command_output.textChanged.connect(self.edited)
         layout.addStretch()
@@ -555,6 +567,15 @@ class Desktop(QMainWindow):
         layout.addWidget(self.submit_button, alignment=Qt.AlignmentFlag.AlignRight)
 
     def show_guest_output_path(self, value):
+        if hasattr(self, "command_permissions"):
+            mode = self.command_permissions.checkedId()
+            self.command_output.setEnabled(mode not in (PermissionMode.WORKSPACE, PermissionMode.HOST))
+            if mode == PermissionMode.WORKSPACE or (mode == PermissionMode.DEFAULT and not value.strip()):
+                self.guest_output_hint.setText("Use relative paths. Review the changes before applying them.")
+                return
+            if mode == PermissionMode.HOST:
+                self.guest_output_hint.setText("Approved commands change real files immediately.")
+                return
         filename = value.strip()
         directory = sandbox_backend().guest_export
         path = directory / filename if export_filename_valid(filename) else directory
@@ -798,17 +819,18 @@ class Desktop(QMainWindow):
             return
         export_name = self.command_output.text().strip() or None
         mode = self.command_permissions.checkedId()
-        if export_name is not None and mode == PermissionMode.HOST:
-            self.statusBar().showMessage("Choose Default or Require OS isolation to request sandbox output.")
-            return
+        if mode in (PermissionMode.WORKSPACE, PermissionMode.HOST):
+            export_name = None
         self.start_command(argv, host=mode == PermissionMode.HOST, kind="direct",
+                           workspace_write=mode == PermissionMode.WORKSPACE,
                            require_isolation=mode == PermissionMode.ISOLATED, export_name=export_name)
 
-    def start_command(self, argv, *, host, kind, require_isolation=False, target_scope=None, export_name=None):
+    def start_command(self, argv, *, host, kind, require_isolation=False, target_scope=None, export_name=None,
+                      workspace_write=False):
         def work(run, confirm, show, write, sandbox):
             return run_command(run, argv, confirm, show, write, host=host, cancelled=self.cancelled.is_set,
                                sandbox=sandbox, require_isolation=require_isolation, target_scope=target_scope,
-                               export_name=export_name)
+                               export_name=export_name, workspace_write=workspace_write)
 
         self.start_job(kind, work, summary=Path(argv[0]).name)
 
@@ -831,7 +853,7 @@ class Desktop(QMainWindow):
             return
         mode = self.task_permissions.checkedId()
         options = dict(api_key=key, stepwise=stepwise, expected_output=output, expected_report=report,
-                       planner_context=planner_context,
+                       planner_context=planner_context, workspace_write=mode == PermissionMode.WORKSPACE,
                        host=mode == PermissionMode.HOST, cancelled=self.cancelled.is_set)
         self.ensure_session()
         self.task_sessions.add(self.draft_context)
@@ -868,11 +890,13 @@ class Desktop(QMainWindow):
         self.start_job("chat", partial(self.ask, question=question, key=key, followup=followup,
                                        prior_goal=format_command(preview.command) if preview else prior_goal,
                                        host=self.chat_permissions.checkedId() == PermissionMode.HOST,
+                                       workspace_write=self.chat_permissions.checkedId() == PermissionMode.WORKSPACE,
                                        require_isolation=self.chat_permissions.checkedId() == PermissionMode.ISOLATED),
                        summary=question)
         self.chat_output.moveCursor(QTextCursor.MoveOperation.End)
 
-    def ask(self, run, *, question, key, followup=False, prior_goal=None, host=False, require_isolation=False):
+    def ask(self, run, *, question, key, followup=False, prior_goal=None, host=False, require_isolation=False,
+            workspace_write=False):
         from openai import OpenAIError
 
         from .chat import ChatReply, ask, chat_client
@@ -893,6 +917,7 @@ class Desktop(QMainWindow):
                     response, notes = ask(
                         run.state, run.session, client, question, workspace=run.workspace, run_id=run.id,
                         offer_tasks=True, host=host, require_isolation=require_isolation,
+                        workspace_write=workspace_write,
                         on_text=lambda text: self.events.put(("chat_delta", (run.session, text))),
                     )
         except (OpenAIError, ValueError) as error:
@@ -937,6 +962,7 @@ class Desktop(QMainWindow):
             proposal = self.chat_previews.pop(self.session)
             mode = self.chat_permissions.checkedId()
             self.start_command(proposal.command, host=mode == PermissionMode.HOST, kind="preview",
+                               workspace_write=mode == PermissionMode.WORKSPACE,
                                require_isolation=mode == PermissionMode.ISOLATED, target_scope=proposal.target_scope,
                                export_name=proposal.sandbox_output)
 
@@ -1317,6 +1343,10 @@ class Desktop(QMainWindow):
             if not message:
                 message = "\n".join(
                     f'{event["time"]}  {event["event"].replace("_", " ")}' for event in run["events"]
+                )
+            if run.get("changes"):
+                message += "\n\n" + "\n".join(
+                    f"{item['status']} · {item['action']} {item['path']}" for item in run["changes"]
                 )
         if self.output.toPlainText() != message:
             self.output.setPlainText(message)

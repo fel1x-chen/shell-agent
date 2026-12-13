@@ -152,7 +152,7 @@ class WindowsSandboxTests(unittest.TestCase):
             argv = ["powershell", "-NoProfile", "-NonInteractive", "-Command", script]
             output = []
             self.assertEqual(run_command(run, argv, lambda _: True, output.append,
-                                         lambda stdout, stderr: output.extend([stdout, stderr])),
+                                         lambda stdout, stderr: output.extend([stdout, stderr]), require_isolation=True),
                              7, output)
             self.assertIn('"policy": "isolated"', output[0])
             self.assertIn(b"windows-isolation-verified\r\n", output)

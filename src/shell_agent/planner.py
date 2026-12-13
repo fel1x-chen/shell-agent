@@ -23,8 +23,13 @@ DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 DEEPSEEK_MODEL = "deepseek-flash"
 
 
-def sandbox_output_instructions():
+def sandbox_output_instructions(workspace_write=False):
     backend = WindowsSandbox if os.name == "nt" else LinuxSandbox
+    if workspace_write:
+        return (f" The command runs in a private writable project copy at {backend.guest_workspace}. "
+                "Use relative paths for workspace files and directories, including new outputs. "
+                "Keep sandbox_output null. No network or host tools. The user reviews changes before "
+                "applying them and separately confirms deletions. Metadata-only changes are not applied.")
     export_path = backend.guest_export / "report.txt"
     return (f" Isolated commands start in the read-only guest workspace {backend.guest_workspace}. "
             "For one explicitly named new workspace text file, set sandbox_output to its basename. "
@@ -220,7 +225,7 @@ def windows_script_runtimes():
 
 
 def plan_task(request: str, model: str | None, *, previous=None, session=None, observed=None, expected_report=None,
-              expected_output=None, criteria=None, isolated=False, use_references=True, rag="improved",
+              expected_output=None, criteria=None, isolated=False, use_references=True, rag="improved", workspace_write=False,
               diagnostic=None, required_artifacts=(), host=False, local_tool_help=None, clarifications=(), api_key=None, workspace=None) -> TaskPlan:
     model = model or DEEPSEEK_MODEL
     if not model.startswith("deepseek-"):
@@ -288,7 +293,13 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         "Use diagnose_failure=true on a command only when the user asks to diagnose a failure. "
         "Omit unused optional fields and use defaults."
     )
-    if isolated:
+    if workspace_write:
+        instruction += (" Workspace mode requires operation command for all work. Do not use built-in operations. "
+                        "Use only output files explicitly named by the user. Never list directories in output_files. "
+                        "Prefer one command for related changes. Use the requested language for questions.")
+        instruction += (" Use powershell -NoProfile -NonInteractive -Command with one script argument."
+                        if os.name == "nt" else " Use Linux programs under /usr or bash -c with one script argument.")
+    elif isolated:
         if os.name == "nt":
             instruction += (
                 " The requested execution uses Windows Sandbox with a read-only project copy. "
@@ -311,7 +322,7 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         else:
             instruction += (
                 " General commands in default mode run in the Linux sandbox. Use programs under /usr "
-                "and relative paths for the read-only workspace mounted at /workspace."
+                "and relative paths for the private workspace mounted at /workspace."
             )
         instruction += " Isolated commands have private temporary storage and no network."
     else:
@@ -320,7 +331,7 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
                         "or python3 -c on Linux for Markdown, CSV and similar formats. Output relative paths. "
                         'Example: "output_files":[{"path":"result.csv"}]. Omit unused optional fields.')
     if not host:
-        instruction += sandbox_output_instructions()
+        instruction += sandbox_output_instructions(workspace_write or not isolated)
     if runtimes:
         instruction += (" For inline scripts use an exact executable path from these local interpreters: "
                         + json.dumps(runtimes) + ". Windows Store installation aliases are excluded.")

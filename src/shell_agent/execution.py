@@ -130,6 +130,7 @@ class ProcessResult:
     truncated: bool
     artifact: bytes | None = None
     trees: tuple[dict[str, Entry], dict[str, Entry]] | None = None
+    collection_error: str | None = None
 
 
 def available(stream):
@@ -210,7 +211,12 @@ def execute(proposal, run, *, cancelled=None):
         if monitor.error:
             raise monitor.error
         if event == "exited" and result.returncode == 0:
-            result.trees = before, snapshot(private, monitor.identity, cancelled)
+            try:
+                result.trees = before, snapshot(private, monitor.identity, cancelled)
+            except InterruptedError:
+                raise
+            except (OSError, ValueError) as error:
+                result.collection_error = str(error)
         return result, event
 
 
