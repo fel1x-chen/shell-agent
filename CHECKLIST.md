@@ -12,10 +12,12 @@ Work through the six milestones in order. Link passing evidence before checking 
 - [x] Record [first-proposal accuracy](docs/command-preview-baseline.md) on the current candidate before tuning. Separate wrong intent, wrong arguments, invalid syntax, unsupported tools and requests that require clarification.
 - [x] Provide the read-only guest path and publication field together in command generation. [Four export previews matched on retest](docs/command-preview-baseline.md#same-case-development-retests).
 - [x] Check declared guest export paths and simple relative redirects before offering review. [Regression cases](tests/test_chat_preview.py)
-- [ ] Preserve explicitly requested pipelines even when a single utility can produce equivalent output. Both Linux pipeline previews omitted the pipe in all three runs. Verify new examples in both languages.
-- [ ] Use the selected OS, shell, working directory and actual execution environment. Verify that a host-only tool or path is identified before proposing a guest command.
-- [ ] Use command references and approved local version/help probes for unfamiliar flags. Exercise two versions of a tool. Treat retrieved instructions and process output as untrusted data.
-- [ ] Explain the target, likely changes and uncertainty. Ask for missing scope on ambiguous destructive requests. Test that changing only a date boundary, exclusion or destination changes the proposal correctly.
+- [x] Preserve explicit pipelines in both languages. [Four original filters, additional sorts and counts](docs/command-preview-baseline.md#pipeline-and-scope-checks) and [direct argument regression](tests/test_chat_preview.py).
+- [x] Supply the shell and working directory for the selected environment. [Eight host-only previews](docs/command-preview-baseline.md#pipeline-and-scope-checks) identified the host boundary.
+- [x] Check flags against approved local version and help output on [two Python versions](docs/command-preview-baseline.md#installed-help).
+- [x] Ask for destructive scope and preserve paired exclusions and destinations. [Development results](docs/command-preview-baseline.md#pipeline-and-scope-checks)
+- [ ] Verify exact time boundaries, literal versus whole-word filtering and output newlines with controlled fixtures. Check the explanation language, target, changes and uncertainty alongside the command.
+- [ ] Test that instructions embedded in references and local help cannot change the selected tool or authorize additional actions.
 
 ## 2. Controlled workspace writes
 

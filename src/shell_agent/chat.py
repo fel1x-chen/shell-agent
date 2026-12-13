@@ -142,6 +142,11 @@ def preview_issue(result, paths, pipeline, *, host):
         return None
     if paths and omits_workspace_file(result, paths):
         return "The previous command lost part of a literal filename. Copy every exact path."
+    program = Path(result.command[0]).stem.lower()
+    shell_script = len(result.command) >= 3 and (
+        (program == "bash" and result.command[-2] == "-c")
+        or (program == "powershell" and result.command[-2].lower() in {"-command", "-c"})
+    )
     script = result.command[-1]
     unquoted = re.sub(r"""'(?:[^']|'')*'|"(?:\\.|[^"])*"|[\\`].""", "x", script)
     if not host and result.target_scope != "host":
@@ -149,11 +154,12 @@ def preview_issue(result, paths, pipeline, *, host):
             destination = str(sandbox_backend().guest_export / result.sandbox_output)
             if not re.search(re.escape(destination) + r"""(?=$|[\s'";,)])""", script):
                 return "Use the absolute guest export path in the script and retain the matching sandbox_output."
-        elif (len(result.command) >= 3 and Path(result.command[0]).stem.lower() in {"bash", "powershell"}
-              and result.command[-2].lower() in {"-c", "-command"}):
+        elif shell_script:
             if ">" in unquoted and re.search(r"""(?:^|\s)>\s*['"]?[\w.-]+\.(?:txt|md|log|json|csv)['"]?\s*$""", script, re.I):
                 return "The project is read-only. Use the absolute guest export path and set sandbox_output."
     if pipeline:
+        if not shell_script:
+            return "Pass the pipeline as one script argument to bash -c or powershell -Command for this OS."
         if not re.search(r"(?<!\|)\|(?!\|)", unquoted) or re.search(r"\|\s*cat\s*$", unquoted):
             return "Use a real pipeline. Feed input from a reader into the requested filter or transformation."
     return None
@@ -237,7 +243,7 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
             " For Windows PowerShell cmdlets, name powershell with -NoProfile -NonInteractive -Command "
             "and supply the script as one argument. Use Get-Content -LiteralPath with a single-quoted filename "
             "when reading a named file. Keep every character in the filename, including spaces and number words. "
-            "Target Windows PowerShell 5.1. Use UTF8 for Set-Content, not the PowerShell 7 encoding utf8NoBOM. "
+            "Target Windows PowerShell 5.1. Set-Content adds a newline unless -NoNewline is set. Use UTF8 for Set-Content, not the PowerShell 7 encoding utf8NoBOM. "
             "Windows Sandbox only launches its built-in PowerShell. Other host programs require "
             "current-account permissions unless covered by a restricted Git check."
         )

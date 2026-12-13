@@ -13,7 +13,10 @@ from shell_agent.state import State
 
 class ChatPreviewTests(unittest.TestCase):
     def test_requested_pipeline_gets_only_one_correction(self):
-        from shell_agent.chat import ChatReply, requests_pipeline
+        from shell_agent.chat import ChatReply, preview_issue, requests_pipeline
+
+        literal = ChatReply(command=["cat", "--", "server.log | grep ERROR"], explanation="Filter")
+        self.assertTrue(preview_issue(literal, [], True, host=False))
 
         self.assertFalse(requests_pipeline("Read pipeline.log without a pipeline"))
         self.assertFalse(requests_pipeline("不要用管道命令"))

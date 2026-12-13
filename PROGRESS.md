@@ -2,6 +2,8 @@
 
 ## 2026-12-13
 
+- [Preview trials](docs/command-preview-baseline.md#pipeline-and-scope-checks) and records under `docs/evaluation-results/command-previews-dec13/` show 31/32 first proposals on the original set at `3c6285c`. Windows added a second newline after correction. `src/shell_agent/chat.py` now explains Set-Content and checks for a shell before accepting a pipeline. `tests/test_chat_preview.py` reproduces a literal pipe in a cat filename. All eight Chat tests passed on both systems. Exact effects and untrusted help remain open.
+
 - At `4d97bc9`, 3/4 original export requests proposed a read-only destination. `src/shell_agent/chat.py` now uses the shared single correction for mismatched export paths and simple relative redirects. `tests/test_chat_preview.py` covers a wrong suffix, missing publication field and Host exemption.
 
 - Context trials at `38f41ba` exposed guest commands with host-only absolute paths. Chat now supplies the guest workspace for isolation and keeps the actual directory for Host. Python 3.10 and 3.13 help probes selected different documented options.
