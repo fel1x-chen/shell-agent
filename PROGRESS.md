@@ -2,6 +2,8 @@
 
 ## 2026-12-13
 
+- At `4d97bc9`, 3/4 original export requests proposed a read-only destination. `src/shell_agent/chat.py` now uses the shared single correction for mismatched export paths and simple relative redirects. `tests/test_chat_preview.py` covers a wrong suffix, missing publication field and Host exemption.
+
 - Context trials at `38f41ba` exposed guest commands with host-only absolute paths. Chat now supplies the guest workspace for isolation and keeps the actual directory for Host. Python 3.10 and 3.13 help probes selected different documented options.
 
 - Added `tests/command_context.json` and `--cases` for bilingual preview checks. Chat receives the selected workspace and execution mode in both interfaces. The prompts address pipeline form and unclear destructive scope. The first extra Linux count case in Chinese lost the requested pipe. Chat now checks explicit pipeline form, allows one correction, and records the final preview separately during evaluation.

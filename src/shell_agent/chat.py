@@ -137,14 +137,23 @@ def requests_pipeline(question):
                           r"|管道命令|(?:使用|用|通过|写|给)[^。！？]{0,12}管道", question, re.I))
 
 
-def preview_issue(result, paths, pipeline):
+def preview_issue(result, paths, pipeline, *, host):
     if result.command is None:
         return None
     if paths and omits_workspace_file(result, paths):
         return "The previous command lost part of a literal filename. Copy every exact path."
+    script = result.command[-1]
+    unquoted = re.sub(r"""'(?:[^']|'')*'|"(?:\\.|[^"])*"|[\\`].""", "x", script)
+    if not host and result.target_scope != "host":
+        if result.sandbox_output:
+            destination = str(sandbox_backend().guest_export / result.sandbox_output)
+            if not re.search(re.escape(destination) + r"""(?=$|[\s'";,)])""", script):
+                return "Use the absolute guest export path in the script and retain the matching sandbox_output."
+        elif (len(result.command) >= 3 and Path(result.command[0]).stem.lower() in {"bash", "powershell"}
+              and result.command[-2].lower() in {"-c", "-command"}):
+            if ">" in unquoted and re.search(r"""(?:^|\s)>\s*['"]?[\w.-]+\.(?:txt|md|log|json|csv)['"]?\s*$""", script, re.I):
+                return "The project is read-only. Use the absolute guest export path and set sandbox_output."
     if pipeline:
-        script = result.command[-1]
-        unquoted = re.sub(r"""'(?:[^']|'')*'|"(?:\\.|[^"])*"|[\\`].""", "x", script)
         if not re.search(r"(?<!\|)\|(?!\|)", unquoted) or re.search(r"\|\s*cat\s*$", unquoted):
             return "Use a real pipeline. Feed input from a reader into the requested filter or transformation."
     return None
@@ -268,7 +277,7 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
             f" The requested invocation is a pipeline. Example for sorting: {example_script}. "
             "Connect the input reader to the operation using | even if the tool accepts a file. "
             "Each stage should do useful work. Check case sensitivity and whole-word constraints. "
-            "Use word boundaries for whole words. PowerShell comparisons default to case-insensitive."
+            "Use word boundaries for whole words only. For literal substring matches, do not add word boundaries. PowerShell comparisons default to case-insensitive."
         )
     messages = [{"role": "system", "content": instruction}]
     if workspace is not None:
@@ -294,15 +303,15 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     current_message = json.dumps({"current_message": question, **context}, ensure_ascii=False) if context else question
     messages.append({"role": "user", "content": current_message})
     result = reply(client, messages, on_text=on_text, offer_tasks=offer_tasks)
-    issue = preview_issue(result, exact_paths, pipeline)
+    issue = preview_issue(result, exact_paths, pipeline, host=host)
     if issue:
         context["correction"] = issue
         messages[-1]["content"] = json.dumps({"current_message": question, **context}, ensure_ascii=False)
         result = reply(client, messages, on_text=on_text, offer_tasks=offer_tasks)
-        if preview_issue(result, exact_paths, pipeline):
-            explanation = ("生成的命令没有保留指定的文件名或管道形式，请核对要求。"
+        if preview_issue(result, exact_paths, pipeline, host=host):
+            explanation = ("生成的命令没有保留指定的文件名、导出路径或管道形式，请核对要求。"
                            if re.search(r"[\u3400-\u9fff]", question)
-                           else "The preview lost a requested filename or pipeline. Please check the request.")
+                           else "The preview lost a requested filename, export path or pipeline. Please check the request.")
             result = ChatReply(command=None, explanation=explanation, title=result.title)
     if result.sandbox_output is not None:
         if host or not result.command:

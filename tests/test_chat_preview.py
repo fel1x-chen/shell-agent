@@ -33,6 +33,21 @@ class ChatPreviewTests(unittest.TestCase):
                 self.assertEqual(len(state.chat_turns(sid)), 1)
             state.db.close()
 
+    def test_guest_export_requires_matching_script_and_publication_name(self):
+        from shell_agent.chat import ChatReply, preview_issue
+        from shell_agent.tasks import sandbox_backend
+
+        destination = sandbox_backend().guest_export / "result.txt"
+        proposal = ChatReply(command=["bash", "-c", "echo ok > result.txt"], explanation="Export")
+        self.assertIsNone(preview_issue(proposal, [], False, host=True))
+        self.assertTrue(preview_issue(proposal, [], False, host=False))
+        proposal.sandbox_output = "result.txt"
+        for path in ("result.txt", str(destination) + ".bak"):
+            proposal.command[-1] = f"echo ok > '{path}'"
+            self.assertTrue(preview_issue(proposal, [], False, host=False))
+        proposal.command[-1] = f"echo ok > '{destination}'"
+        self.assertIsNone(preview_issue(proposal, [], False, host=False))
+
     def test_guest_preview_gets_workspace_and_stops_at_host_boundary(self):
         from shell_agent.chat import ChatReply
         from shell_agent.tasks import run_command
