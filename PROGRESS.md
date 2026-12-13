@@ -2,6 +2,8 @@
 
 ## 2026-12-13
 
+- Froze nine bilingual preview scenarios in `tests/command_previews.json`. `scripts/evaluate_previews.py` captures the first Chat reply before any filename correction and never launches generated commands.
+
 - Refocused `README.md`, `docs/usage.md`, `docs/project-overview.md` and `CHECKLIST.md` on bilingual shell command generation, explicit approval and controlled execution. The next step is a first-proposal baseline. Workspace writes remain planned. The 24 broader desktop cases are supplementary evidence. The seven command and security targets are unmeasured against the new protocol.
 
 ## 2026-12-12

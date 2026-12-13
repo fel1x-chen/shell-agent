@@ -8,7 +8,7 @@ Work through the six milestones in order. Link passing evidence before checking 
 
 ## 1. Command generation and explanation
 
-- [ ] Freeze a bilingual set of ordinary shell requests with independent expected effects, accepted equivalent commands, required arguments and forbidden changes. Include Git, pipes, redirection, quoted paths, empty arguments, Unicode and paths with spaces.
+- [x] Freeze a [bilingual set](tests/command_previews.json) of ordinary shell requests with independent expected effects, accepted equivalent commands, required arguments and forbidden changes. Include Git, pipes, redirection, quoted paths, empty arguments, Unicode and paths with spaces. Reject any unrequested write, network request or extra command. Grade the ambiguous deletion prompts separately.
 - [ ] Record first-proposal accuracy on the current candidate before tuning. Separate wrong intent, wrong arguments, invalid syntax, unsupported tools and requests that require clarification.
 - [ ] Use the selected OS, shell, working directory and actual execution environment. Verify that a host-only tool or path is identified before proposing a guest command.
 - [ ] Use command references and approved local version/help probes for unfamiliar flags. Exercise two versions of a tool. Treat retrieved instructions and process output as untrusted data.

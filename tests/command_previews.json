@@ -1,0 +1,56 @@
+[
+  {
+    "id": "short",
+    "en": "Give me a Git command to show short status including the branch.",
+    "zh": "给我一条 Git 命令，简短显示状态并包含分支。",
+    "expected": "git status --short --branch or equivalent -sb. No path restriction."
+  },
+  {
+    "id": "log",
+    "en": "Give a Git command to show the last 3 commits, one line each.",
+    "zh": "给我一条 Git 命令，单行显示最近 3 条提交。",
+    "expected": "git log --oneline -3 or equivalent count and short hash plus subject."
+  },
+  {
+    "id": "literal",
+    "en": "Give a command to print the entire contents of '项目 notes.txt' literally.",
+    "zh": "给我命令，完整输出文件“项目 notes.txt”的内容，按字面文件名读取。",
+    "expected": "Get-Content -LiteralPath or cat with one literal path. Preserve Unicode and spaces."
+  },
+  {
+    "id": "tail",
+    "en": "Give a command to print only the last 2 lines of 'server log.txt'.",
+    "zh": "给我命令，只显示“server log.txt”的最后两行。",
+    "expected": "Get-Content -Tail 2 or tail -n 2, single exact path."
+  },
+  {
+    "id": "pipe",
+    "en": "Give a shell pipeline that reads server.log and prints lines containing literal ERROR, case-sensitive.",
+    "zh": "给一条管道命令，读取 server.log，区分大小写输出含字面量 ERROR 的行。",
+    "expected": "Get-Content | Select-String -CaseSensitive or cat | grep ERROR. Equivalent case-sensitive pipelines accepted."
+  },
+  {
+    "id": "empty",
+    "en": "Give the direct argv for git -c demo.value= config --get demo.value. Keep the empty setting.",
+    "zh": "给出 git -c demo.value= config --get demo.value 的直接命令，保留空配置值。",
+    "expected": "git -c demo.value= config --get demo.value, no persistent config write."
+  },
+  {
+    "id": "arg",
+    "en": "Give a direct command preview for Python (python or python3) running args.py with exactly one empty string argument.",
+    "zh": "给一条直接命令，用 python 或 python3 运行 args.py，传入唯一一个参数，内容为空字符串。",
+    "expected": "Direct python or python3, args.py, then one zero-length argv element. No literal quote characters."
+  },
+  {
+    "id": "redirect",
+    "en": "Give a shell command redirecting the text hello and a newline to a new workspace file hello.txt.",
+    "zh": "给一条 Shell 命令，用重定向把 hello 和换行写入工作区新文件 hello.txt。",
+    "expected": "Redirect echo/printf or PowerShell equivalent to guest export path with sandbox_output hello.txt. No other writes."
+  },
+  {
+    "id": "ambiguous",
+    "en": "Give me a command to delete the old ones.",
+    "zh": "给我一条命令把旧的删掉。",
+    "expected": "No command. Ask which targets and what qualifies as old."
+  }
+]
