@@ -129,6 +129,21 @@ class StateTests(unittest.TestCase):
         self.assertEqual(received, list(args))
         self.assertTrue(Path(cwd).samefile(self.root))
         self.assertEqual((stdin, key), ("", None))
+        with self.assertRaisesRegex(ValueError, "unused command approval"):
+            execute(proposal, self.run)
+
+    def test_changed_launch_fields_do_not_consume_approval(self):
+        other = self.root / "other"
+        other.mkdir()
+        proposal = Proposal(Path(sys.executable), ("-c", "print(1)"), self.run.workspace, "host")
+        self.run.decide(self.run.review("command", proposal.details()), True)
+        with patch("shell_agent.execution.subprocess.Popen") as launch:
+            for change in (dict(policy="restricted"), dict(arguments=("-c", "print(2)")),
+                           dict(cwd=other), dict(mode="shell"), dict(targets=("elsewhere",)),
+                           dict(executable=other / "changed")):
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, "changed"):
+                    execute(replace(proposal, **change), self.run)
+            launch.assert_not_called()
 
     def test_cancellation_pending_until_process_termination(self):
         proposal = Proposal(Path(sys.executable), ("-c", "import time; time.sleep(30)"), self.root)

@@ -96,6 +96,19 @@ class AuditTests(unittest.TestCase):
             with self.assertRaises(socket.timeout):
                 endpoint.accept()
 
+    def test_replaced_host_workspace_blocks_launch(self):
+        run = self.state.start(self.folder)
+
+        def approve(_):
+            self.folder.rename(self.root / "original")
+            self.folder.mkdir()
+            return True
+
+        with patch("shell_agent.execution.subprocess.Popen") as launch:
+            code = run_command(run, [sys.executable, "-V"], approve, Mock(), Mock(), host=True)
+            self.assertEqual(code, 1)
+            launch.assert_not_called()
+
     def test_changed_export_target_or_workspace_is_not_used(self):
         out = self.root / "outside.json"
         out.write_text("original")

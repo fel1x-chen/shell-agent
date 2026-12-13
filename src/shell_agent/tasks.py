@@ -150,7 +150,13 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
     elif sandbox is None:
         show("Expected effect: " + ("inspect repository status." if op == "git_status"
                                     else "display the installed Git version."))
-    if not review(run, op, proposal.details(), "Run once? [y/N] ", confirm, show):
+    try:
+        details = proposal.details()
+    except OSError as error:
+        run.transition("planning", "failed", "workspace_unavailable", op, done=True)
+        show(str(error))
+        return 1
+    if not review(run, op, details, "Run once? [y/N] ", confirm, show):
         show("Cancelled.")
         return 1
     try:

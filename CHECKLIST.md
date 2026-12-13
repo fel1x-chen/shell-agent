@@ -27,7 +27,7 @@ Work through the six milestones in order. Link passing evidence before checking 
 | Workspace | Run a reviewed command on a private writable copy and apply only approved changes within the selected root. |
 | Host | Explicit opt-in to current-account access followed by approval of each exact command. |
 
-- [ ] Bind scope, working directory, executable, arguments, script and targets to the originating run. A change invalidates approval. Preserve explicit isolation requirements and stop before launch when unavailable.
+- [x] Bind scope, working directory, executable, arguments, script and targets to the originating run. A change invalidates approval. Preserve explicit isolation requirements and stop before launch when unavailable. [Approval checks](tests/test_state.py) · [Replacement and isolation tests](tests/test_audit.py)
 - [ ] On Windows Sandbox and Linux Bubblewrap, run an approved command that creates three folders in a private copy. Verify that direct host writes, reads outside the permitted data and network access fail. Bound staging size and time.
 - [ ] Preview additions, edits, moves and deletions. Show relative paths, text diffs and binary sizes or hashes. Require approval before applying the change set and separate confirmation for deletions. Discard once and compare the untouched host tree.
 - [ ] Recheck the root, source identities, staged bytes and destination conflicts before applying. Test an escaping link or junction, a changed source and a conflicting filename. Preserve concurrent edits.

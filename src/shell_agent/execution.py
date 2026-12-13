@@ -12,6 +12,7 @@ from time import monotonic, sleep
 import psutil
 
 from .sandbox import EXPORT_LIMIT, LinuxSandbox
+from .tool_help import binary_fingerprint
 from .windows_sandbox import WindowsSandbox
 
 
@@ -39,17 +40,24 @@ class Proposal:
     export_name: str | None = None
 
     def details(self):
+        info = self.cwd.stat()
+        identity = {"directory_id": (info.st_dev, info.st_ino)}
+        if isinstance(self.executable, Path) and not isinstance(self.sandbox, WindowsSandbox):
+            identity["executable_id"] = binary_fingerprint(self.executable)
         if self.sandbox is not None:
+            if isinstance(self.sandbox, (LinuxSandbox, WindowsSandbox)):
+                identity["launcher"] = str(self.sandbox.launcher)
+                identity["launcher_id"] = binary_fingerprint(self.sandbox.launcher)
             export = ({"guest_output": str(self.sandbox.guest_export / self.export_name),
                        "destination": str(self.cwd / self.export_name)} if self.export_name else {})
-            return {"decision": "approval_required", "reason": "isolated_command",
+            return {**identity, "decision": "approval_required", "reason": "isolated_command",
                     "executable": str(self.executable), "arguments": self.arguments,
                     "cwd": self.sandbox.guest_workspace, "workspace_source": str(self.cwd),
                     "workspace_identity": self.sandbox.workspace_identity,
                     "mode": self.mode, "policy": "isolated", "targets": None,
                     "output": "captured stdout and stderr",
                     "effects": self.sandbox.effects, **export}
-        return {"decision": "approval_required", "reason": self.policy + "_command",
+        return {**identity, "decision": "approval_required", "reason": self.policy + "_command",
                 "output": "captured stdout and stderr; host code may redirect output" if self.policy == "host" else "captured stdout and stderr",
                 "effects": "current-account file and network access; targets unknown" if self.policy == "host" else "read Git metadata",
                 "executable": str(self.executable), "arguments": self.arguments,
@@ -175,6 +183,15 @@ def terminate(process):
 
 
 def execute(proposal, run, *, cancelled=None):
+    if proposal.sandbox is not None and proposal.sandbox.workspace != proposal.cwd:
+        raise Denied("The sandbox belongs to another workspace.")
+    try:
+        run.claim_command(proposal.details())
+    except ValueError as error:
+        raise Denied(str(error)) from error
+    if cancelled is not None and cancelled():
+        run.transition("running", "cancelling", "termination_requested")
+        return ProcessResult(None, b"", b"", 0, False), "cancelled"
     if isinstance(proposal.sandbox, WindowsSandbox):
         def mark_cancelling():
             run.transition("running", "cancelling", "termination_requested")

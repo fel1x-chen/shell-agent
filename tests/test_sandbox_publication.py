@@ -21,7 +21,9 @@ class SandboxPublicationTests(unittest.TestCase):
 
         with TemporaryDirectory() as folder:
             state = State(Path(folder))
-            command = ["bash", "-c", "echo hi > /result/hello.txt"]
+            destination = sandbox_backend().guest_export / "hello.txt"
+            command = (["powershell", "-NoProfile", "-Command", f"Set-Content '{destination}' hi"]
+                       if os.name == "nt" else ["bash", "-c", f"echo hi > {destination}"])
             response = json.dumps({"command": command, "sandbox_output": "hello.txt", "explanation": "Write text."})
             with patch("shell_agent.chat.chat_client") as client, patch.dict(os.environ, {"DEEPSEEK_API_KEY": "fixture"}), \
                     patch("builtins.input", side_effect=["Show a command to create hello.txt", "/run", "/exit"]), \

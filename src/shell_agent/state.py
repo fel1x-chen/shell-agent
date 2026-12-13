@@ -292,3 +292,21 @@ class Run:
             details["decision"] = phase
             self.transition("approval", phase, phase, operation, done=True, approved_spec=spec, details=details)
         return approved
+
+    def claim_command(self, details):
+        """Consume the latest approved launch, checking the spec at the process boundary."""
+        with self.state.transaction():
+            db = self.state.db
+            row = db.execute("""SELECT e.event,e.operation,e.details FROM events e
+                JOIN runs r ON r.id=e.run_id WHERE r.id=? AND r.session=? AND r.controller=?
+                AND r.workspace=? AND r.phase='running' AND r.live=1 ORDER BY e.seq DESC LIMIT 1""",
+                (self.id, self.session, self.controller, str(self.workspace))).fetchone()
+            if not row or row["event"] != "launch_requested":
+                raise ValueError("This run has no unused command approval.")
+            approved = json.loads(row["details"])
+            spec = {**details, "operation": row["operation"], "run_id": self.id,
+                    "session_id": self.session, "revision": approved["revision"]}
+            if approval_digest(json.dumps(spec, sort_keys=True)) != approved["digest"]:
+                raise ValueError("The command or workspace changed after approval. Review it again.")
+            db.execute("INSERT INTO events(run_id,event,operation) VALUES(?,?,?)",
+                       (self.id, "approval_consumed", row["operation"]))

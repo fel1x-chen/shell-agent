@@ -2,6 +2,8 @@
 
 ## 2026-12-13
 
+- `src/shell_agent/{execution,state,tasks}.py` consume the approved digest at launch and recheck working directory and executable identities. `tests/test_{state,audit,sandbox_publication}.py` cover substitutions, replay and platform-specific guest paths. Linux passed 29 tests, Windows passed 27 with two Linux skips. The Windows test runner needed a clean Git environment for temporary repositories.
+
 - Milestone 1 verified on development fixtures. [Controlled results](docs/command-preview-baseline.md#controlled-command-effects) and `tests/command_effects.json` cover UTC cutoffs, filtering and newline bytes. At `de71a55`, 19/20 outputs matched. Linux printed ./before.txt. At `12c3d39`, basename guidance in `src/shell_agent/chat.py` yielded 10/10 final Linux outputs including one corrected pipeline. Next up is approval binding for controlled writes.
 - `src/shell_agent/{retrieval,chat,planner}.py` keep references outside system instructions. `tests/test_tool_help.py` injects an instruction into observed Python help and checks refusal. Both platforms passed 37 focused tests and the updated eight tool tests. Linux tests require the docs mount.
 - [Preview trials](docs/command-preview-baseline.md#pipeline-and-scope-checks) reached 31/32 first proposals at `3c6285c`. `scripts/evaluate_previews.py` records the first and corrected previews separately. Chat checks literal paths, pipeline shape and guest exports with one shared correction. Python 3.10 and 3.13 selected different flags from approved help.
