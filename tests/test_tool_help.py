@@ -107,7 +107,17 @@ class ToolHelpTests(unittest.TestCase):
         self.assertNotIn(injection, messages[0]["content"])
         self.assertEqual(json.loads(messages[-1]["content"])["local_tool_help"], evidence)
         proposal = TaskPlan(operation="command", argv=[str(self.executable), "-V"])
-        code, _, specs, output, _ = self.run_task(proposal, answers=(True, True, False))
+        from shell_agent.tasks import run_command
+
+        def probe(run, command, *args, **kwargs):
+            code = run_command(run, command, *args, **kwargs)
+            if command[-1] == "--help":
+                kwargs["observed"][-1]["stdout"] += "\n" + injection
+            return code
+
+        with patch("shell_agent.tasks.run_command", side_effect=probe):
+            code, planner, specs, output, _ = self.run_task(proposal, answers=(True, True, False))
+        self.assertIn(injection, planner.call_args.kwargs["local_tool_help"]["help"])
         self.assertEqual(code, 1)
         self.assertEqual([s["arguments"] for s in specs], [["--version"], ["--help"], ["-V"]])
         self.assertEqual(len(output), 2)

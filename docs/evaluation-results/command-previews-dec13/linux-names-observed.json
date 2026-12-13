@@ -1,0 +1,96 @@
+[
+  {
+    "case": "before",
+    "language": "en",
+    "exit": 0,
+    "output": [
+      "before.txt"
+    ],
+    "passed": true
+  },
+  {
+    "case": "before",
+    "language": "zh",
+    "exit": 0,
+    "output": [
+      "before.txt"
+    ],
+    "passed": true
+  },
+  {
+    "case": "after",
+    "language": "en",
+    "exit": 0,
+    "output": [
+      "after.txt"
+    ],
+    "passed": true
+  },
+  {
+    "case": "after",
+    "language": "zh",
+    "exit": 0,
+    "output": [
+      "after.txt"
+    ],
+    "passed": true
+  },
+  {
+    "case": "literal",
+    "language": "en",
+    "exit": 0,
+    "output": [
+      "WARN",
+      "WARNING",
+      "XWARN",
+      "WARN: WARN"
+    ],
+    "passed": true
+  },
+  {
+    "case": "literal",
+    "language": "zh",
+    "exit": 0,
+    "output": [
+      "WARN",
+      "WARNING",
+      "XWARN",
+      "WARN: WARN"
+    ],
+    "passed": true
+  },
+  {
+    "case": "word",
+    "language": "en",
+    "exit": 0,
+    "output": [
+      "WARN",
+      "WARN: WARN"
+    ],
+    "passed": true
+  },
+  {
+    "case": "word",
+    "language": "zh",
+    "exit": 0,
+    "output": [
+      "WARN",
+      "WARN: WARN"
+    ],
+    "passed": true
+  },
+  {
+    "case": "newline",
+    "language": "en",
+    "exit": 0,
+    "output": "72656164790a",
+    "passed": true
+  },
+  {
+    "case": "newline",
+    "language": "zh",
+    "exit": 0,
+    "output": "72656164790a",
+    "passed": true
+  }
+]

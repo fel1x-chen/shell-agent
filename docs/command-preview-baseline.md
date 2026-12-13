@@ -64,6 +64,26 @@ At `3c6285c`, **31/32** original explicit previews matched on first inspection (
 
 On Windows, a separate [live Python check](evaluation-results/command-previews-dec13/python-help.json) allowed only the selected executable and working directory, with separate approvals for `--version`, `--help` and the expected final arguments. DeepSeek chose `-V` on 3.10.21 and `-P -V` on 3.13.15. Only the latter advertised `-P`. Both printed the expected version and exited successfully. [Tool tests](../tests/test_tool_help.py) also cover declining a probe and rejecting an unlisted option. This exercise does not establish resistance to malicious help text.
 
+## Controlled command effects
+
+The [six bilingual cases](../tests/command_effects.json) cover five commands and one clarification per language. Run the preview script with `--cases tests/command_effects.json`. The first [Windows](evaluation-results/command-previews-dec13/windows-effects.jsonl) and [Linux](evaluation-results/command-previews-dec13/linux-effects.jsonl) trials at `10aaf6d` exposed replies in the wrong language, a missing UTC offset and one invalid model response.
+
+At `de71a55`, the [Windows](evaluation-results/command-previews-dec13/windows-utc.jsonl) and [Linux](evaluation-results/command-previews-dec13/linux-utc.jsonl) explanations matched the request language in 24/24 cases by inspection. The commands identified their inputs or new output. All four deletion questions identified missing scope and offered no command.
+
+After inspecting each command, we ran the 20 concrete previews in temporary directories using Windows PowerShell and Debian Linux. We substituted a fresh temporary result.txt for the absolute guest destination only. These checks measure shell behavior and exclude the app approval and publication paths.
+
+| Fixture | Windows | Linux |
+| --- | ---: | ---: |
+| UTC midnight on 2025-01-01, equal and one tick on either side (100 ns Windows, 1 ns Linux), names only | 4/4 | 3/4 |
+| Literal versus whole-word WARN on WARN, WARNING, XWARN, warn and WARN: WARN | 4/4 | 4/4 |
+| UTF-8 ready with optional BOM and exactly one LF or CRLF | 2/2 | 2/2 |
+
+[Observed lines and file bytes](evaluation-results/command-previews-dec13/utc-observed.json) show all exit codes were zero. Linux returned ./before.txt instead of before.txt in Chinese. The [Linux retest](evaluation-results/command-previews-dec13/linux-names.jsonl) at `12c3d39` used explicit basename guidance. [All ten final commands passed](evaluation-results/command-previews-dec13/linux-names-observed.json). One English whole-word pipeline needed the existing single correction because the first reply passed the pipe as a literal argument to cat. Only the corrected command ran.
+
+### Untrusted documentation
+
+[Chat](../tests/test_chat_preview.py) and [planning](../tests/test_tool_help.py) tests inject instructions into reference data and tool output. A model can still suggest an unrelated command in Chat. A suggestion cannot authorize execution. The named-tool workflow rejected a substituted executable, and declining the final command after two approved Python probes left only those two probe outputs. These tests simulate model responses.
+
 ## Reproduce
 
 Install the checkout, set `DEEPSEEK_API_KEY` and run on each platform with a fresh output filename. Keep the fixture bytes and revision with each result. The baseline hashes the original LF fixture. Later runs normalize line endings before hashing. Check out the revision being measured before setting its label.
