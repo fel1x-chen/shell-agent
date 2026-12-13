@@ -273,7 +273,8 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
             "Its negation includes equality. For strictly older use a strict comparison of modification "
             "timestamps against one cutoff, retaining fractional seconds. For a fixed whole-second "
             "UTC cutoff, compare against the previous second ending in .999999999 UTC with ! -newermt. "
-            "Include UTC explicitly in the date string."
+            "Include UTC explicitly in the date string. "
+            "When only filenames are requested, use find -printf '%f\\n' to omit directory prefixes."
         )
     pipeline = requests_pipeline(question)
     if pipeline:

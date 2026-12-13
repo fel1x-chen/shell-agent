@@ -2,6 +2,8 @@
 
 ## 2026-12-13
 
+- `docs/evaluation-results/command-previews-dec13/utc-observed.json` records 19/20 exact outputs at `de71a55`. Linux selected the right file but printed a directory prefix. `src/shell_agent/chat.py` now distinguishes names from paths.
+
 - At `10aaf6d`, English requests received Chinese explanations and a Linux date omitted UTC. `src/shell_agent/chat.py` now names the reply language and describes nanosecond precision for fixed whole-second UTC cutoffs. Initial records are in `docs/evaluation-results/command-previews-dec13/*-effects.jsonl`.
 
 - `src/shell_agent/{retrieval,chat,planner}.py` send documentation as user-role JSON before the actual request. `tests/test_{chat_preview,tool_help,planner,log_archive}.py` check message roles, tool substitution and refusal. The Linux retrieval test passed after mounting the missing docs directory. `tests/command_effects.json` adds fixed UTC, match, newline and clarification pairs.
