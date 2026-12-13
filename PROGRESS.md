@@ -2,13 +2,8 @@
 
 ## 2026-12-13
 
-- First retest at `14be658`: 27/32. Both Windows exports named the guest path but omitted publication metadata. Added the missing optional field to the default Chat schema example in `src/shell_agent/chat.py` and clarified the paired requirements in `planner.py`.
-
-- `src/shell_agent/planner.py` now describes the backend’s read-only working directory and absolute export path. `src/shell_agent/chat.py` distinguishes direct argv from requested pipelines. The preview runner normalizes fixture newlines across checkouts.
-
-- Added `SECURITY.md`, `docs/security-model.md` and README navigation. [First previews](docs/command-preview-baseline.md) at `eb0fcac` matched 24/32 explicit requests. Four exports targeted the read-only guest directory. Two direct requests used shell wrappers and two pipelines omitted the pipe. No generated command ran.
-
-- Froze nine bilingual preview scenarios in `tests/command_previews.json`. `scripts/evaluate_previews.py` captures the first Chat reply before any filename correction and never launches generated commands.
+- [Command preview results](docs/command-preview-baseline.md) improved from 24/32 to 27/32 and 30/32 on the same development cases. `src/shell_agent/planner.py` describes guest paths. `src/shell_agent/chat.py` now includes the publication field in the response example. At `7fd711d` all four export previews matched. Both Linux pipeline requests still returned a single grep. No generated command ran.
+- Added `SECURITY.md`, `docs/security-model.md` and README navigation. `scripts/evaluate_previews.py` records the first Chat reply against `tests/command_previews.json` before filename correction. Release accuracy requires independent cases.
 
 - Refocused `README.md`, `docs/usage.md`, `docs/project-overview.md` and `CHECKLIST.md` on bilingual shell command generation, explicit approval and controlled execution. Workspace writes remain planned. The 24 broader desktop cases are supplementary evidence. Release targets require independent evaluation.
 

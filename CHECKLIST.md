@@ -10,6 +10,8 @@ Work through the six milestones in order. Link passing evidence before checking 
 
 - [x] Freeze a [bilingual set](tests/command_previews.json) of ordinary shell requests with independent expected effects, accepted equivalent commands, required arguments and forbidden changes. Include Git, pipes, redirection, quoted paths, empty arguments, Unicode and paths with spaces. Reject any unrequested write, network request or extra command. Grade the ambiguous deletion prompts separately.
 - [x] Record [first-proposal accuracy](docs/command-preview-baseline.md) on the current candidate before tuning. Separate wrong intent, wrong arguments, invalid syntax, unsupported tools and requests that require clarification.
+- [x] Provide the read-only guest path and publication field together in command generation. [Four export previews matched on retest](docs/command-preview-baseline.md#same-case-development-retests).
+- [ ] Preserve explicitly requested pipelines even when a single utility can produce equivalent output. Both Linux pipeline previews omitted the pipe in all three runs. Verify new examples in both languages.
 - [ ] Use the selected OS, shell, working directory and actual execution environment. Verify that a host-only tool or path is identified before proposing a guest command.
 - [ ] Use command references and approved local version/help probes for unfamiliar flags. Exercise two versions of a tool. Treat retrieved instructions and process output as untrusted data.
 - [ ] Explain the target, likely changes and uncertainty. Ask for missing scope on ambiguous destructive requests. Test that changing only a date boundary, exclusion or destination changes the proposal correctly.

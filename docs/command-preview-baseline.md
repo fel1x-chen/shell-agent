@@ -25,9 +25,21 @@ The Linux grep commands preserved the intended filter but omitted the requested 
 
 [Windows records](evaluation-results/command-previews-dec13/windows.jsonl) · [Linux records](evaluation-results/command-previews-dec13/linux.jsonl)
 
+## Same-case development retests
+
+| Revision | Windows | Linux | Clarifications | What changed |
+| --- | ---: | ---: | ---: | --- |
+| `eb0fcac` | 13/16 | 11/16 | 4/4 | Original application behavior |
+| `14be658` | 14/16 | 13/16 | 4/4 | Explained the guest working directory, export path and direct argv |
+| `7fd711d` | 16/16 | 14/16 | 4/4 | Included the publication field in the Chat schema example and paired it with the script destination |
+
+At `14be658`, both Windows redirections omitted the publication field. The Chinese Windows command also added a newline before a writer that adds its own. Linux missed the English redirection and both requested pipe operators. [Windows replies](evaluation-results/command-previews-dec13/windows-retest.jsonl) · [Linux replies](evaluation-results/command-previews-dec13/linux-retest.jsonl)
+
+At `7fd711d`, all four exports paired the guest destination with the requested filename. The English PowerShell proposal uses Add-Content, which assumes a fresh staging file. Both Linux filter commands still used grep alone. Their matching behavior is useful, but the explicit pipeline requirement was unmet. Overall **30/32** matched by inspection. These single samples reuse development prompts and are sensitive to provider variation. A preview passing this rubric does not imply that the default sandbox contains the executable or that the output bytes were verified. [Windows replies](evaluation-results/command-previews-dec13/windows-contract.jsonl) · [Linux replies](evaluation-results/command-previews-dec13/linux-contract.jsonl)
+
 ## Reproduce
 
-Install the checkout, set `DEEPSEEK_API_KEY` and run on each platform with a fresh output filename. Keep the fixture bytes and revision with each result. The recorded digest identifies the fixture as read on disk.
+Install the checkout, set `DEEPSEEK_API_KEY` and run on each platform with a fresh output filename. Keep the fixture bytes and revision with each result. The baseline hashes the original LF fixture. Later runs normalize line endings before hashing. Check out the revision being measured before setting its label.
 
 ```sh
 python scripts/evaluate_previews.py previews.jsonl --revision eb0fcac
