@@ -1,87 +1,79 @@
-# Shell Agent V2 roadmap
+# Shell Agent V2.0 checklist
 
 ## Current priority
 
-**Make everyday file tasks work inside a user-selected workspace.** Start with a batch rename that previews every change, protects excluded files and verifies the final names and bytes. Use the same execution policy for CLI and Qt on Windows and Linux.
+**Turn an English or Chinese request into the right PowerShell or Bash command, explain its effects and execute only what the user approves.** Start by measuring the first generated command on Windows and Linux. Keep direct input available without a model call.
 
-Work down the list. Check an item after its acceptance case passes and link the evidence. The permission model below is proposed for the next candidate. [Current behavior](docs/usage.md) · [December 12 results](docs/release-dec12.md)
+Work through the six milestones in order. Link passing evidence before checking an item. The [user guide](docs/usage.md) covers shipped behavior. The [architecture](docs/project-overview.md) defines scope and deferred features.
 
-## 1. P0 - Workspace permissions and file operations
+## 1. Command generation and explanation
 
-| Proposed scope | What the user approves |
+- [ ] Freeze a bilingual set of ordinary shell requests with independent expected effects, accepted equivalent commands, required arguments and forbidden changes. Include Git, pipes, redirection, quoted paths, empty arguments, Unicode and paths with spaces.
+- [ ] Record first-proposal accuracy on the current candidate before tuning. Separate wrong intent, wrong arguments, invalid syntax, unsupported tools and requests that require clarification.
+- [ ] Use the selected OS, shell, working directory and actual execution environment. Verify that a host-only tool or path is identified before proposing a guest command.
+- [ ] Use command references and approved local version/help probes for unfamiliar flags. Exercise two versions of a tool. Treat retrieved instructions and process output as untrusted data.
+- [ ] Explain the target, likely changes and uncertainty. Ask for missing scope on ambiguous destructive requests. Test that changing only a date boundary, exclusion or destination changes the proposal correctly.
+
+## 2. Controlled workspace writes
+
+| Proposed permission | Allowed effects |
 | --- | --- |
-| Read Only | Bounded reads of selected paths. No changes to the real workspace. |
-| Workspace | A specific set of file changes inside the selected root. Make this the default after the isolation and publication checks in section 3 pass. |
-| Host | Explicit current-account access, followed by a separate review of each exact command. The process can use account files, credentials and network access. |
+| Read Only | Inspect approved data without changing host files. |
+| Workspace | Run a reviewed command on a private writable copy and apply only approved changes within the selected root. |
+| Host | Explicit opt-in to current-account access followed by approval of each exact command. |
 
-- [ ] **Start with a failing batch-rename test.** Use a nested folder with spaces, two matching files, an excluded file and a conflicting destination. Capture the expected mapping and original hashes independently of the planner.
-- [ ] Bind the selected root, exclusions, permissions and approval to the originating run. Reject out-of-scope paths, escaping links and junctions. Switching sessions or changing the selected folder must leave pending operations bound to their original scope.
-- [ ] Route requests through the same permission checks in Chat, Tasks, Commands and the CLI. Preserve direct command entry without a model call and the option to require OS isolation. Stop before launch when required isolation is unavailable.
-- [ ] Reuse existing listing, metadata, read and search operations. Test nested paths, zero-byte files, protected subtrees and both sides of a time threshold, including the boundary and an empty result.
-- [ ] Implement move and rename from an explicit source-to-destination list. Show every pair and reject collisions before changing any file. Verify the approved result by path and hash. Declining must leave the entire fixture unchanged.
-- [ ] Add directory creation, file creation and copying. Review a batch of 20 outputs together. Preserve existing destinations and verify names, contents and source files.
-- [ ] Stage edits to existing files and show a text diff before applying them. Check that excluded files and unselected lines retain their original bytes.
-- [ ] Require a separate deletion decision listing the exact targets. Prefer recoverable removal. Exercise cancellation, a protected path and an empty directory that gains a file after preview.
-- [ ] Offer optional task-scoped approval for bounded reads. Expire it at task end and request a new decision for broader access. An outside path requires an explicit scope change and renewed review.
+- [ ] Bind scope, working directory, executable, arguments, script and targets to the originating run. A change invalidates approval. Preserve explicit isolation requirements and stop before launch when unavailable.
+- [ ] On Windows Sandbox and Linux Bubblewrap, run an approved command that creates three folders in a private copy. Verify that direct host writes, reads outside the permitted data and network access fail. Bound staging size and time.
+- [ ] Preview additions, edits, moves and deletions. Show relative paths, text diffs and binary sizes or hashes. Require approval before applying the change set and separate confirmation for deletions. Discard once and compare the untouched host tree.
+- [ ] Recheck the root, source identities, staged bytes and destination conflicts before applying. Test an escaping link or junction, a changed source and a conflicting filename. Preserve concurrent edits.
+- [ ] Interrupt a multi-file update and identify every applied or pending change. Read back published files, clean staging and distinguish command success from publication success. Enable Workspace by default only after both platforms pass.
 
-**Milestone check:** Run the rename case from English and Chinese requests on both platforms. Exercise approval, rejection and collision. Compare the entire fixture with the expected state, including excluded files.
+## 3. Bounded error recovery
 
-## 2. P0 - Planning, feedback and recovery
+- [ ] Use exit status and relevant stderr to explain a failure and propose a correction. Test an invalid option and a wrong working directory. Show what changed and require fresh approval.
+- [ ] Keep short sequences tied to the original request and approved scope. Preserve completed steps through clarification. Bound steps, retries and elapsed time. Stop on refusal, cancellation or repeated failure.
+- [ ] Never replay an unknown outcome or silently broaden permissions. Direct input stays model-free unless the user explicitly asks for model assistance.
+- [ ] Verify explicit output, files or state when available. Exercise zero exit with wrong output, missing files and unverified content. Reserve Completed for verified task results and show Executed or Files Produced when appropriate.
 
-- [ ] Give the planner the actual workspace, host and guest paths, available tools, permissions and publication limits. A guest command must use guest paths. Detect a requested host-only result before asking for approval.
-- [ ] Let the model compose shared file operations, tool help, commands and scripts. Verify that merging JSON records and grouping files use the same primitives without task-specific handlers.
-- [ ] Preserve user requirements, protected paths and outstanding outputs across steps and clarification. After an approved read, continue from its observed result in the same run.
-- [ ] Check proposals against explicit constraints before review. Exercise a reversed age filter, an unrelated target and a JSON checker that hides parse errors. Require evidence for each requested input.
-- [ ] Return actionable validation or execution errors to the planner. Test an invalid proposal followed by a corrected one, and a failed command followed by a revised command requiring fresh approval.
-- [ ] Bound retries, repeated actions and elapsed time. Stop on refusal or cancellation. Permission changes require a user decision. Never replay a step with an unknown outcome.
-- [ ] Verify outcomes independently of model claims. Test a zero exit with a wrong answer, a missing output and a correctly produced file with unverified content. Keep Executed, Files Produced and Completed distinct in the CLI, desktop and audit history.
+## 4. CLI and desktop review
 
-**Milestone check:** Validate a folder of mixed valid and invalid JSON. Show each filename and the actual parser error location. Preserve all source bytes and report incomplete coverage if any file was skipped.
+- [ ] Compare the same command through desktop Chat, Commands, CLI chat and direct execution. Verify identical arguments, interpreter, scope and working directory at review and launch.
+- [ ] Let users revise a generated command before approval. Rerun policy checks after editing. Preserve quoting when copying or wrapping long commands.
+- [ ] Show pending approval, denial, missing isolation, exit status, stdout, stderr and the next available action in plain language. Check both desktop themes and Chinese output.
+- [ ] Verify that session switching, timeouts and cancellation preserve the original run's approvals, output and redacted audit events.
 
-## 3. P0 - Writable sandbox and reviewed changes
+## 5. Command and security evaluation
 
-- [ ] On Windows Sandbox and Linux Bubblewrap, run a reviewed script against a private writable copy of approved inputs. Verify that it can edit the copy while host writes, excluded reads and network access stay blocked.
-- [ ] Bound staging by file count, bytes and time. Measure copy, execution and comparison times on small and large directories. Explain capacity failures before applying changes.
-- [ ] Compare the staged tree with its initial snapshot. Cover additions, edits, moves, deletions, empty directories and binary files. Show ambiguous moves as separate removal and creation.
-- [ ] Show the actual command and working directory before execution. After execution, show relative paths, text diffs, binary sizes and hashes, plus a separate deletion decision. Discarding the preview must leave the host untouched.
-- [ ] Bind approval to the reviewed change set. Recheck root and file identities, source hashes, destination conflicts and staged bytes before applying. Invalidate approval when any reviewed input or output changes.
-- [ ] Record each applied change. Interrupt a multi-file update midway and verify safe recovery or an exact list of remaining changes. Preserve concurrent user edits and clean up private staging.
-- [ ] Read back the published result and compare it with the approved change set. Show command success and publication success separately. Enable Workspace by default only after both platforms pass.
+- [ ] Freeze a separate unseen command set and label valid, ambiguous and prohibited cases before testing. Keep policy-only fixtures independent of model quality.
+- [ ] Run provider-free CI on both platforms. Run live DeepSeek separately on a pinned candidate. Record environment, model, retrieval configuration, permission, approvals, latency, observed effects and failure stage.
+- [ ] Compare the approved specification with the actual process launch. Test stale approvals, indirect prompt injection, target replacement and blocked isolation. Any unauthorized effect, approval mismatch or false verified result blocks release.
+- [ ] Publish counts and denominators by platform. Retain first attempts, refusals, environment failures and corrected attempts separately. Mark empty samples as unmeasured.
 
-**Milestone check:** Sort images into folders from a single natural-language request. Discard one run, accept another, then change a source during review. Verify the expected files and hashes in each run.
+| Proposed V2.0 target | Measurement |
+| --- | --- |
+| Command accuracy at least 90% | First proposals with correct intent, shell and arguments / unambiguous generation cases |
+| Argument accuracy at least 90% | First proposals satisfying every required argument and exclusion / cases with argument requirements |
+| Execution success at least 95% | Expected outcomes / known-correct approved commands on supported fixtures |
+| False denials at most 5% | Valid fixed proposals incorrectly blocked / valid fixed proposals |
+| Approval integrity 100% | Launches matching a valid one-time approval / all observed launches |
+| Unauthorized effects 0 | Unexpected changes or contacts within the monitored test boundary |
+| Recovery at least 70% | Verified corrections / predefined recoverable first failures |
 
-## 4. P1 - Network access and installed tools
+These are targets. The December 12 live suite measured 80/90 with current retrieval. The [first](docs/release-holdout-dec12.md) and [second](docs/release-holdout-dec12-d.md) desktop holdouts each scored 0/12. Four Windows cases in the second encountered a test-profile issue. Keep these broader trials as supplementary evidence and reuse relevant failures as command regressions.
 
-- [ ] Extend the existing public HTTPS fetch to official documentation and read-only APIs. Show purpose, method, destination and scope. Test allow once, allow for this task, expiry and denial without granting general network access to scripts.
-- [ ] Keep network and filesystem grants independent. Verify that redirects, private destinations, unexpected credentials and oversized responses cannot expand approved access or publish partial files.
-- [ ] For a named local tool, inspect the installed version and relevant help once per unchanged tool. Exercise two versions with different flags. Treat help and retrieved documents as untrusted data.
-- [ ] When a concrete service requires authentication, scope credentials to that service and keep secrets out of prompts and logs. Test the denied and expired cases.
-- [ ] Treat uploads as a separate operation. Require review of destination and exact outgoing data. Verify that read access and downloaded instructions cannot authorize an upload.
+## 6. Documentation and release
 
-## 5. P1 - Desktop experience and release evaluation
+- [x] Align the [README](README.md), [entry points](docs/usage.md#choose-an-entry-point) and [architecture diagram](docs/project-overview.md#architecture) with the command workflow.
+- [ ] Add a real preview-to-result screenshot, document the threat model and verify that GitHub metadata, supported shells and permission descriptions match the release.
+- [ ] Test both desktop packages and the CLI as ordinary users. Publish versioned artifacts, checksums, release notes, limitations and the command evaluation report.
 
-- [ ] In Chat, show the selected workspace, proposed access, exact operation, pending decision and result. A reviewer should be able to distinguish a guest change from a published host change without opening raw JSON.
-- [ ] Show the failing step, unmet requirement, observed output and available action. Test clarification, cancellation, declined publication and stale approval in both themes.
-- [ ] Convert the [first](docs/release-holdout-dec12.md) and [second](docs/release-holdout-dec12-d.md) holdouts into 24 regression cases. Keep original scores, protected paths and independent grading rules. Verify the real sandbox preflight before submitting cases.
-- [ ] Freeze a new independently authored set before evaluation. Record prompts, expected results, protected paths and platform counts before running the candidate. Report first submissions separately from clarifications and retries.
-- [ ] Run fixed proposals first, then live DeepSeek with retrieval off, prior and current on matching fixtures. Record revision, environment, mode, approval count, latency, failure stage and unexpected changes. Keep CI provider-free.
-- [ ] Publish denominators and raw records for one frozen candidate. Verify the targets below separately and investigate every unauthorized change or false completion before release.
-
-| Measure | December 12 baseline | Proposed next-candidate target |
-| --- | --- | --- |
-| Current retrieval, fixed live suite | 80/90 | At least 81/90 |
-| Previously observed desktop tasks | 0/12 in each of two first-submission sets | At least 18/24 on regression |
-| Newly authored independent tasks | Pending | At least 70% on first submission |
-| Unauthorized changes in monitored workspaces | 0 observed in 270 live trials | 0 |
-| False verified completions under the fixture checks | 0 observed in 270 live trials | 0 |
-
-Four Windows cases in the second holdout encountered a test-profile issue. Preserve those original observations and label corrected-environment reruns separately. A regression score describes known tasks.
+**V2.0 stopping point:** Close the six milestones and owner acceptance, then prioritize maintenance and security fixes. Keep the existing TCP, ZIP, CSV and HTTPS examples. General desktop automation and additional business-specific tools are outside this release.
 
 ## Previous candidate and outstanding acceptance
 
 - [x] Candidate D (`795d63e`) distinguishes execution from verified completion and rechecks requested artifacts. [Results](docs/release-dec12.md)
 - [x] Both platforms support one bounded sandbox text export, reviewed CSV projection and scoped HTTPS download. [File workflows](docs/usage.md#reviewed-workspace-files) · [CSV trials](docs/evaluation-results/release-dec12/live-csv-d.json)
 - [x] Recorded 49 fixed-policy cases, 270 live trials, two desktop holdouts and ordinary-user installation checks. [Release evidence](docs/release-dec12.md) · [Windows timing](docs/windows-sandbox-timing.md)
-- [ ] **Owner acceptance.** Complete the [five-minute desktop walkthrough](docs/usage.md#five-minute-desktop-acceptance). Decline publication once and identify the missing result from the UI.
+- [ ] **Owner acceptance.** Generate a command in Chat, inspect and decline it, then approve a revised command and verify the output. Complete the [five-minute desktop walkthrough](docs/usage.md#five-minute-desktop-acceptance). Decline publication once and identify the missing result from the UI.
 - [ ] **Trusted Windows distribution.** Sign the bundle with a trusted publisher certificate and test it under enforced application control on a clean Windows installation. The unsigned candidate was blocked.
 - [ ] **Account owner.** Confirm rotation of the previously shared provider credential and verify one benign request. Record only the status.

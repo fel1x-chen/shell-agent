@@ -1,5 +1,15 @@
 # Shell Agent usage and packaging
 
+## Choose an entry point
+
+| What you want | Desktop | CLI |
+| --- | --- | --- |
+| Generate and explain a shell command | Ask in Chat, then select **Review latest command** | Ask in `shell-agent chat`, then type `/run` |
+| Review a command you already know | Enter it in **Commands** | `shell-agent run git status --short` |
+| Review a short sequence of related steps | Select **Review plan** when offered | `shell-agent task --stepwise "Show Git version and then inspect Git status"` |
+
+A preview lets you check the command before execution. Selecting a workspace sets the working directory. General sandbox commands currently see read-only project data. See [sandbox limits](#command-sandbox) and [reviewed file exports](#reviewed-workspace-files).
+
 ## Quick Start
 
 Requires Python 3.10 or later. Set `DEEPSEEK_API_KEY` in the environment before using natural-language commands.
