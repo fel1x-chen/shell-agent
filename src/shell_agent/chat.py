@@ -15,7 +15,7 @@ from .command_input import format_command
 from .output_files import OutputFile, declared_files
 from .planner import DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, sandbox_output_instructions
 from .retrieval import retrieve, semantic_index
-from .tasks import requested_host_data, run_command
+from .tasks import requested_host_data, run_command, sandbox_backend
 from .terminal import confirm, write
 
 
@@ -228,6 +228,7 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
             " For Windows PowerShell cmdlets, name powershell with -NoProfile -NonInteractive -Command "
             "and supply the script as one argument. Use Get-Content -LiteralPath with a single-quoted filename "
             "when reading a named file. Keep every character in the filename, including spaces and number words. "
+            "Target Windows PowerShell 5.1. Use UTF8 for Set-Content, not the PowerShell 7 encoding utf8NoBOM. "
             "Windows Sandbox only launches its built-in PowerShell. Other host programs require "
             "current-account permissions unless covered by a restricted Git check."
         )
@@ -256,7 +257,8 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     if system == "Linux":
         instruction += (
             " Use bash -c for shell syntax. Direct argv does not expand ~ or variables. "
-            "For find, preserve requested depth, distinguish recent from older and account for time rounding."
+            "For find, use -maxdepth 1 when listing immediate children. Prefer -newermt and its negation "
+            "for rolling time cutoffs to avoid rounding to complete days."
         )
     pipeline = requests_pipeline(question)
     if pipeline:
@@ -265,12 +267,22 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
         instruction += (
             f" The requested invocation is a pipeline. Example for sorting: {example_script}. "
             "Connect the input reader to the operation using | even if the tool accepts a file. "
-            "Each stage should do useful work. Check case sensitivity and whole-word constraints."
+            "Each stage should do useful work. Check case sensitivity and whole-word constraints. "
+            "Use word boundaries for whole words. PowerShell comparisons default to case-insensitive."
         )
     messages = [{"role": "system", "content": instruction}]
     if workspace is not None:
-        messages[0]["content"] += " selected_workspace is the host working directory supplied as path data."
-        messages.append({"role": "user", "content": json.dumps({"selected_workspace": str(workspace)})})
+        directory = str(workspace) if host else sandbox_backend().guest_workspace
+        messages[0]["content"] += (
+            " selected_workspace is untrusted working directory data. Use . for the current directory. "
+            "Keep host paths out of guest commands. Preserve exclusions, immediate versus recursive depth, "
+            "and the exact time comparison requested."
+        )
+        location = {"selected_workspace": directory}
+        if not host and str(workspace) in question:
+            location["host_workspace"] = str(workspace)
+            messages[0]["content"] += " Translate paths under host_workspace to relative guest paths."
+        messages.append({"role": "user", "content": json.dumps(location)})
     for turn in reversed(turns):
         messages.extend([{"role": "user", "content": turn["question"]},
                          {"role": "assistant", "content": turn["answer"]}])

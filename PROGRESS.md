@@ -2,6 +2,8 @@
 
 ## 2026-12-13
 
+- Context trials at `38f41ba` exposed guest commands with host-only absolute paths. Chat now supplies the guest workspace for isolation and keeps the actual directory for Host. Python 3.10 and 3.13 help probes selected different documented options.
+
 - Added `tests/command_context.json` and `--cases` for bilingual preview checks. Chat receives the selected workspace and execution mode in both interfaces. The prompts address pipeline form and unclear destructive scope. The first extra Linux count case in Chinese lost the requested pipe. Chat now checks explicit pipeline form, allows one correction, and records the final preview separately during evaluation.
 
 - [Command preview results](docs/command-preview-baseline.md) improved from 24/32 to 27/32 and 30/32 on the same development cases. `src/shell_agent/planner.py` describes guest paths. `src/shell_agent/chat.py` now includes the publication field in the response example. At `7fd711d` all four export previews matched. Both Linux pipeline requests still returned a single grep. No generated command ran.

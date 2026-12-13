@@ -49,7 +49,10 @@ class ChatPreviewTests(unittest.TestCase):
                                     workspace=workspace, require_isolation=True, rag=False)
                 messages = provider.call_args.args[1]
                 self.assertIn("isolation is mandatory", messages[0]["content"])
-                self.assertEqual(json.loads(messages[1]["content"])["selected_workspace"], str(workspace))
+                from shell_agent.tasks import sandbox_backend
+                self.assertEqual(json.loads(messages[1]["content"])["selected_workspace"],
+                                 sandbox_backend().guest_workspace)
+                self.assertNotIn(str(workspace), str(messages))
                 self.assertIn("current-account", result.explanation)
                 run = state.start(workspace)
                 with patch("shell_agent.tasks.prepare_isolation") as prepare:
