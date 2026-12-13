@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 import subprocess
 from tempfile import NamedTemporaryFile
-from time import time_ns
+from time import monotonic, time_ns
 from zipfile import BadZipFile
 
 import psutil
@@ -34,11 +34,12 @@ SUPPORTED_TASKS = ("Built-in tasks: Git version, Git status, local TCP listeners
                    "workspace log archives, and read-only workspace file operations.")
 
 
-def review(run, operation, details, prompt, confirm, show):
+def review(run, operation, details, prompt, confirm, show, *, correction=None):
     if operation == "workspace_changes" and show is print:
         show(f"Workspace: {details['cwd']}\n{details['effects']}\n{format_changes(details['changes'])}")
     else:
-        show(json.dumps(details, indent=2))
+        preview = {**details, "correction": correction} if correction else details
+        show(json.dumps(preview, indent=2, ensure_ascii=False))
     spec = run.review(operation, details)
     return run.decide(spec, confirm(prompt))
 
@@ -85,7 +86,8 @@ HOST_SCOPE_MESSAGE = ("This request needs data from the host computer. Isolation
 
 def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None, sandbox=None,
                 require_isolation=False, target_scope=None, expected_binary=None, export_name=None,
-                standalone_task=False, diagnose_failure=False, observation_limit=4096, workspace_write=False):
+                standalone_task=False, diagnose_failure=False, observation_limit=4096, workspace_write=False,
+                correction=None):
     op = "command"
     if command == ["git", "--version"]:
         op = "git_version"
@@ -169,7 +171,16 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         run.transition("planning", "failed", "workspace_unavailable", op, done=True)
         show(str(error))
         return 1
-    if not review(run, op, details, "Run once? [y/N] ", confirm, show):
+    if correction:
+        previous = correction["proposal"]
+        if {**details, "arguments": previous["arguments"]} != previous:
+            run.transition("planning", "failed", "correction_scope_changed", op, done=True)
+            show("The executable, workspace or permissions changed. Start a new task.")
+            return 2
+        correction = {"previous_arguments": previous["arguments"], "exit_code": correction["exit_code"],
+                      "stderr": correction["stderr"], "explanation": correction["explanation"]}
+    prompt = "Run corrected command once? [y/N] " if correction else "Run once? [y/N] "
+    if not review(run, op, details, prompt, confirm, show, correction=correction):
         show("Cancelled.")
         return 1
     try:
@@ -232,9 +243,10 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
     run.transition("running" if event == "exited" else "cancelling", phase, audit_event, op,
                    result=result.returncode, done=True,
                    context=op if phase in {"completed", "executed"} else None)
-    if observed is not None and (phase == "completed" or (diagnose_failure and event == "exited" and result.returncode != 0)):
+    if observed is not None and event == "exited" and (phase == "completed" or result.returncode != 0):
         observed.append({
             "operation": op, "exit_code": result.returncode, "verification": verification,
+            **({"proposal": details} if result.returncode != 0 and not diagnose_failure else {}),
             "stdout": decode_output(result.stdout[:observation_limit]),
             "stderr": decode_output(result.stderr[:observation_limit]),
             "elapsed_seconds": result.elapsed,
@@ -297,7 +309,8 @@ def publish_workspace(run, proposal, trees, confirm, show, cancelled):
         return code, []
     run.transition("running", "completed", "workspace_verified", operation, done=True, result=0)
     show(f"Applied and verified {len(changes)} workspace changes.")
-    return 0, [{"action": item["action"], "path": item["path"]} for item in changes]
+    return 0, [{"action": item["action"], "path": item["path"],
+                "type": (item.get("after") or item["before"])["type"]} for item in changes]
 
 
 def filename_valid(filename, extension):
@@ -703,14 +716,40 @@ def file_verification_failure(run, problems, show):
     return 2
 
 
+MAX_STEPS = 4
+MAX_CLARIFICATIONS = 3
+TASK_SECONDS = 600
+
+
+class TaskBudget:
+    def __init__(self, confirm, cancelled):
+        self.deadline = monotonic() + TASK_SECONDS
+        self.prompt = confirm
+        self.cancel_requested = cancelled
+
+    def expired(self):
+        return monotonic() >= self.deadline
+
+    def __call__(self):
+        return self.expired() or (self.cancel_requested is not None and self.cancel_requested())
+
+    def confirm(self, prompt):
+        if self():
+            return None
+        answer = self.prompt(prompt)
+        return None if self() else answer
+
+
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                  expected_report=None, expected_output=None, host=False, cancelled=None, sandbox=None,
                  rag="improved", clarify=None, api_key=None, on_file_result=None, planner_context=None,
                  workspace_write=False):
     from openai import OpenAIError
     from pydantic import ValidationError
-    from .planner import plan_task
+    from .planner import plan_task, suggest_correction
 
+    cancelled = TaskBudget(confirm, cancelled)
+    confirm = cancelled.confirm
     if workspace_write and sandbox is None:
         sandbox = prepare_isolation(run, show)
         if sandbox is None:
@@ -727,16 +766,26 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
     file_cache = {}
     review_outputs = True
     clarified_scope = None
+    retry = None
+    correction_used = False
+    attempted = set()
     index = 0
-    while index <= 4:
-        if cancelled is not None and cancelled():
-            return cancel_planning(run, show)
+    while index <= MAX_STEPS:
+        if cancelled():
+            return cancel_planning(run, show, cancelled)
+        if len(clarifications) >= MAX_CLARIFICATIONS:
+            clarify = None
+        correction = None
         try:
-            plan = plan_task(planner_request, model, previous=run.context(), session=run.session, workspace=run.workspace,
-                             observed=observed, expected_report=expected_report, expected_output=expected_output,
-                             criteria=criteria, isolated=sandbox is not None, host=host, rag=rag, diagnostic=show,
-                             workspace_write=workspace_write,
-                             required_artifacts=required_artifacts, clarifications=tuple(clarifications), api_key=api_key)
+            if retry:
+                plan, correction = retry
+                retry = None
+            else:
+                plan = plan_task(planner_request, model, previous=run.context(), session=run.session, workspace=run.workspace,
+                                 observed=observed, expected_report=expected_report, expected_output=expected_output,
+                                 criteria=criteria, isolated=sandbox is not None, host=host, rag=rag, diagnostic=show,
+                                 workspace_write=workspace_write, required_artifacts=required_artifacts,
+                                 clarifications=tuple(clarifications), api_key=api_key)
         except ValidationError as error:
             issues = error.errors(include_input=False, include_url=False)
             if any(issue["type"] != "outside_workspace" for issue in issues):
@@ -754,8 +803,8 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             run.transition("planning", "failed", "planning_failed", done=True)
             show(f"Planning failed ({type(error).__name__}). Check the API key, model, and response.")
             return 2
-        if cancelled is not None and cancelled():
-            return cancel_planning(run, show)
+        if cancelled():
+            return cancel_planning(run, show, cancelled)
         if clarified_scope is not None and plan is not None and plan.operation not in {"complete", "unsupported", "clarify"}:
             if plan.operation != "files" or Path(plan.files.path) != clarified_scope:
                 run.transition("planning", "clarification_required", "target_mismatch", done=True)
@@ -774,7 +823,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                         "To keep the original host target, cancel and select current-account permissions.")
             answer = collect_clarification(run, question, clarify, cancelled, show)
             if answer is None:
-                return 130
+                return cancel_planning(run, show, cancelled)
             try:
                 path = FileRequest(action="list", path=answer["answer"].strip()).path
             except ValueError:
@@ -787,7 +836,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         if plan.operation == "clarify" and clarify is not None:
             answer = collect_clarification(run, plan.message, clarify, cancelled, show)
             if answer is None:
-                return 130
+                return cancel_planning(run, show, cancelled)
             clarifications.append(answer)
             task_details += "\n" + answer["answer"]
             required_artifacts = list(dict.fromkeys([*required_artifacts, *requested_artifacts(task_details)]))
@@ -817,7 +866,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                         return 2
                     answer = collect_clarification(run, question, clarify, cancelled, show)
                     if answer is None:
-                        return 130
+                        return cancel_planning(run, show, cancelled)
                     names = [OutputFile(path=name.strip()).path for name in
                              re.split(r"[,，、\n]", answer["answer"]) if name.strip()]
                     if len(set(names)) != count or not {rule.path for rule in frozen}.issubset(names):
@@ -874,15 +923,48 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                 return 2
             if criteria is not None:
                 show("Completion criteria: " + criteria.model_dump_json())
-        if index == 4:
+        if index == MAX_STEPS:
             break
+        if plan.operation == "command":
+            key = tuple(plan.argv)
+            if key in attempted:
+                run.transition("planning", "stopped", "repeated_command", done=True)
+                show("This command was already attempted in this task. No repeat was started.")
+                return 2
+            attempted.add(key)
         step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=index + 1)
         show(f"Step {index + 1} | Run {step.id}")
         first_result = len(observed)
         code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host, file_cache=file_cache,
-                          workspace_write=workspace_write,
+                          workspace_write=workspace_write, correction=correction,
                           cancelled=cancelled, sandbox=sandbox, on_file_result=on_file_result, user_request=task_details)
-        if code != 0 and plan.diagnose_failure and observed[first_result:] and observed[-1]["exit_code"] != 0:
+        if cancelled.expired():
+            return cancel_planning(run, show, cancelled)
+        if (code and not cancelled() and not plan.diagnose_failure and plan.operation == "command"
+                and len(observed) > first_result and observed[-1].get("proposal")):
+            failure = observed.pop()
+            if correction_used:
+                show("The corrected command failed. No further retries will be proposed.")
+            elif failure["proposal"]["policy"] == "restricted":
+                show("Check the selected Git workspace. Restricted Git commands are not retried.")
+            elif index + 1 < MAX_STEPS:
+                try:
+                    fix = suggest_correction(api_key, model, task_details, failure)
+                except (OpenAIError, ValueError) as error:
+                    show(f"Could not verify a correction ({type(error).__name__}). No retry started.")
+                else:
+                    if cancelled():
+                        return cancel_planning(run, show, cancelled)
+                    show("Diagnosis: " + fix.explanation)
+                    if fix.arguments is not None:
+                        if host:
+                            show("Check for partial changes from the previous host command before approving.")
+                        argv = [plan.argv[0], *fix.arguments]
+                        retry = (plan.model_copy(update={"argv": argv}), {**failure, "explanation": fix.explanation})
+                        correction_used = True
+                        index += 1
+                        continue
+        if code != 0 and not cancelled() and plan.diagnose_failure and observed[first_result:] and observed[-1]["exit_code"] != 0:
             from .planner import summarize_failure
             try:
                 explanation = summarize_failure(api_key, model, request, observed[-1])
@@ -912,16 +994,14 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                                required_artifacts=required_artifacts)
         index += 1
     run.transition("planning", "stopped", "step_limit", done=True)
-    show("Stopped after reaching the four-step limit.")
+    show(f"Stopped after reaching the {MAX_STEPS}-step limit.")
     return 2
 
 
 def collect_clarification(run, question, clarify, cancelled, show):
     run.transition("planning", "awaiting_clarification", "clarification_requested")
     answer = clarify(question)
-    if answer is None or (cancelled is not None and cancelled()):
-        run.transition("awaiting_clarification", "cancelled", "cancelled", done=True, result=130)
-        show("Cancelled.")
+    if answer is None or cancelled():
         return None
     run.transition("awaiting_clarification", "planning", "clarification_answered")
     show("Clarification received. Continuing the task.")
@@ -956,13 +1036,15 @@ def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sand
         ("version", ["--version"]), ("help", [*([tool.subcommand] if tool.subcommand else []), "--help"])
     ), 1):
         if cancelled is not None and cancelled():
-            return cancel_planning(run, show)
+            return cancel_planning(run, show, cancelled)
         step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=index)
         show(f"Step {index} | Read installed tool {label}")
         code = run_command(step, [str(executable), *arguments], confirm, show, write, host=True,
                            observed=observed, cancelled=cancelled, expected_binary=identity,
                            observation_limit=OUTPUT_LIMIT if label == "help" else 4096)
         if code:
+            if cancelled.expired():
+                return cancel_planning(run, show, cancelled)
             return stop(f"Tool {label} inspection did not finish. No task command was started.", code=code)
         output = "\n".join(part for part in (observed[-1]["stdout"], observed[-1]["stderr"]) if part).strip()
         if not output or observed[-1]["output_truncated"]:
@@ -970,11 +1052,13 @@ def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sand
         evidence[label] = output
 
     if cancelled is not None and cancelled():
-        return cancel_planning(run, show)
+        return cancel_planning(run, show, cancelled)
     while True:
         try:
             plan = plan_task(request, model, session=run.session, workspace=run.workspace, host=True, rag=rag, diagnostic=show,
                              local_tool_help=evidence, clarifications=tuple(clarifications), api_key=api_key)
+            if cancelled():
+                return cancel_planning(run, show, cancelled)
             if plan.operation == "command" and not plan.requires_isolation and plan.target_scope != "guest":
                 arguments = approved_tool_arguments(plan.argv, executable, tool.subcommand, evidence["help"])
                 break
@@ -985,14 +1069,14 @@ def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sand
                         clarification=True)
         if plan.operation != "clarify":
             return stop("The model did not provide a command for the inspected tool.", clarification=True)
-        if clarify is None:
+        if clarify is None or len(clarifications) >= MAX_CLARIFICATIONS:
             return stop(plan.message, clarification=True)
         answer = collect_clarification(run, plan.message, clarify, cancelled, show)
         if answer is None:
-            return 130
+            return cancel_planning(run, show, cancelled)
         clarifications.append(answer)
     if cancelled is not None and cancelled():
-        return cancel_planning(run, show)
+        return cancel_planning(run, show, cancelled)
     try:
         details = "\n".join([request, *(turn["answer"] for turn in clarifications)])
         rules = declared_files(details, [*output_files, *plan.output_files], named_tool=True)
@@ -1006,6 +1090,8 @@ def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sand
     result = []
     code = run_command(step, arguments, confirm, show, write, host=True, cancelled=cancelled,
                        observed=result, expected_binary=identity)
+    if cancelled.expired():
+        return cancel_planning(run, show, cancelled)
     if code:
         return stop("The task command did not finish successfully.", code=code)
     if file_check:
@@ -1017,8 +1103,12 @@ def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sand
     return 0
 
 
-def cancel_planning(run, show):
-    run.transition("planning", "cancelled", "cancelled", done=True)
+def cancel_planning(run, show, cancelled=None):
+    if cancelled is not None and cancelled.expired():
+        run.transition("planning awaiting_clarification", "timed_out", "task_deadline", done=True, result=124)
+        show("The task time limit expired. No further action will start. Check completed steps for partial effects.")
+        return 124
+    run.transition("planning awaiting_clarification", "cancelled", "cancelled", done=True)
     show("Cancelled.")
     return 130
 
@@ -1044,7 +1134,7 @@ def finish_task(run, observed, criteria, expected_report, expected_output, file_
         show(f"Expected report was not verified: {expected_report}")
         return 2
     if expected_output is not None and not any(
-        expected_output in result.get("stdout", "") for result in observed
+        result.get("exit_code", 0) == 0 and expected_output in result.get("stdout", "") for result in observed
     ):
         run.transition("planning", "failed", "unverified_completion", done=True,
                        details={"reason": "expected_output_missing"})
@@ -1085,6 +1175,8 @@ def finish_task(run, observed, criteria, expected_report, expected_output, file_
         show("Verified all requested workflow artifacts.")
     elif not (file_check or expected_output or expected_report):
         published = [row["artifact"] for row in observed if row.get("artifact")]
+        published.extend(change["path"] for row in observed for change in row.get("changes", ())
+                         if change["action"] in {"add", "edit"} and change["type"] == "file")
         if published:
             run.transition("planning", "files_produced", "output_files_present", done=True)
             show("Files produced: " + ", ".join(published) + ". The task goal has no independent result check.")
@@ -1100,7 +1192,7 @@ def finish_task(run, observed, criteria, expected_report, expected_output, file_
     return 0
 
 
-def apply_plan(run, plan, confirm, show, write, *, observed=None,
+def apply_plan(run, plan, confirm, show, write, *, observed=None, correction=None,
                host=False, cancelled=None, sandbox=None, workspace_write=False,
                on_file_result=None, file_cache=None, user_request=""):
     if plan.operation == "fetch_https":
@@ -1150,11 +1242,13 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None,
         return workspace_files(run, plan.files, confirm, show, write, observed=observed, cancelled=cancelled,
                                on_file_result=on_file_result, file_cache=file_cache)
     if plan.operation == "command":
+        if correction and correction["proposal"]["policy"] == "workspace":
+            workspace_write = True
         return run_command(run, plan.argv, confirm, show, write, observed=observed, host=host,
                            cancelled=cancelled, sandbox=sandbox, require_isolation=plan.requires_isolation,
                            target_scope=plan.target_scope, standalone_task=observed is None,
                            export_name=plan.sandbox_output, diagnose_failure=plan.diagnose_failure,
-                           workspace_write=workspace_write)
+                           workspace_write=workspace_write, correction=correction)
     return run_command(run, ["git", "status" if plan.operation == "git_status" else "--version"],
                        confirm, show, write, observed=observed, cancelled=cancelled, sandbox=sandbox,
                        workspace_write=workspace_write)

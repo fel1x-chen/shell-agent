@@ -154,7 +154,7 @@ These options apply to `run`, `chat` and `task`. If the requested isolation cann
 
 Try this in a small test folder. On Windows use `shell-agent run powershell -NoProfile -NonInteractive -Command "New-Item -ItemType Directory -Path one,two,three"`. On Linux use `shell-agent run mkdir one two three`. Approve the command, inspect the three proposed additions and decline publication. The original directory stays unchanged. Run again and approve both prompts to create the directories.
 
-**Workspace review.** After a successful exit, review relative paths, small UTF-8 diffs and file sizes and hashes. A matching removal and addition with identical bytes appears as a move. Removing originals requires separate confirmation before any change is applied. Declining either review discards the entire set. Metadata-only changes are ignored. Only the selected project is copied back, never guest temporary files.
+**Workspace review.** After a successful exit, review relative paths, text diffs, file sizes and hashes. Small UTF-8 files and BOM-marked UTF-16 files have inline diffs. A matching removal and addition with identical bytes appears as a move. Removing originals requires separate confirmation before any change is applied. Declining either review discards the entire set. Only reviewed project changes reach the host. Guest temporary files and metadata-only changes are discarded.
 
 Select a folder with at most 2,048 entries, 32 levels and 32 MiB of regular files. Each staging pass has a 15-second budget. Growth is sampled during execution and checked at collection. This does not impose a hard disk quota. Links, junctions, unsupported file types and file-to-directory replacements stop publication. Use a smaller workspace or the read-only profile for inspection.
 
@@ -162,7 +162,7 @@ Application is per path. Conflicts stop the batch. Check **Run history** for app
 
 ### Linux
 
-Install Bubblewrap at `/usr/bin/bwrap` and libseccomp and ensure the kernel permits unprivileged user namespaces. On Debian or Ubuntu, the package names are `bubblewrap` and `libseccomp2`.
+Install Bubblewrap at `/usr/bin/bwrap` and libseccomp and ensure the kernel permits unprivileged user namespaces. Workspace copies and staged exports also require `/usr/bin/prlimit` to limit individual file sizes. On Debian or Ubuntu, install `bubblewrap`, `libseccomp2` and `util-linux`.
 
 ```sh
 shell-agent run ls -la
@@ -177,8 +177,7 @@ To export one new workspace file, enter its name in **Sandbox output** or use
 `--sandbox-output NAME`. Write UTF-8 directly into the staged file
 `/result/NAME`. The executor binds only that file into the guest. Use a normal
 write or truncate operation. The command cannot create, rename or replace other
-files in the result directory. Export runs require util-linux's
-`/usr/bin/prlimit`, which bounds individual file writes during that run.
+files in the result directory.
 
 ```sh
 shell-agent run --sandbox-output summary.txt bash -c 'wc -l < source.txt > /result/summary.txt'
@@ -218,7 +217,15 @@ Task planning retrieves source-linked procedure sections using the overall reque
 
 For example, `shell-agent task "Show Git status with --short and --branch"` can propose the executable and individual arguments for local review, just like `shell-agent run git status --short --branch`. The planner can also propose other tools. The CLI shows the requested arguments and stops if local policy does not support execution.
 
-Run `shell-agent task --stepwise "Show Git version and then inspect the repository status"` with a DeepSeek key configured. The planner can propose up to four supported operations. Every executable action goes through the existing local review. A decline or execution error stops dependent work. When the planner asks a question, enter the answer in the same terminal to continue or enter `/cancel` to stop. The active task keeps its completed steps, completion criteria, and permission profile.
+Run `shell-agent task --stepwise "Show Git version and then inspect the repository status"` with a DeepSeek key configured. Every action requires review. Answer clarification questions in the same terminal or in the desktop review panel. Enter `/cancel` in the CLI to stop. The task keeps its completed steps, expected results and permission profile.
+
+### Correcting a failed command
+
+When a generated task command exits with an error, DeepSeek can explain the failure and suggest revised arguments once. Shell Agent sends the request, program, arguments, working directory, permission profile, exit code and bounded error output. Check the previous error, explanation and new argument list before approving. A shell script is an argument and can change substantially. On Host, check for partial effects first.
+
+The executable, workspace identity, permission profile and declared destination stay fixed. If the selected folder is wrong, change the workspace and start a new task. The app never accepts a correction on your behalf. Declining, cancelling, reaching a timeout or encountering another failure stops the sequence. Failed output cannot satisfy an expected result.
+
+One task allows four execution steps including the correction, three clarification answers and ten minutes. The clock includes review time. A blocking prompt can remain open until you respond. A late approval cannot start an action. Direct commands, Chat preview execution, restricted Git checks, tool inspection and built-in operations do not request a repair. A request to explain a failure can stop after diagnosis.
 
 Subsequent planning calls receive the observed exit status, bounded output, and verified artifacts from this task. The CLI labels the model's final text as a planner summary. For a general host command with a known result, combine `--host --stepwise` with `--expect-output`.
 

@@ -99,6 +99,8 @@ class LinuxSandbox:
 
     @contextmanager
     def launch(self, command, *, output_fd=None, output_name=None, private_copy=None):
+        if (private_copy is not None or output_fd is not None) and not os.access("/usr/bin/prlimit", os.X_OK):
+            raise IsolationUnavailable("Install util-linux to enforce sandbox file size limits.")
         with TemporaryFile() as filter_file, self.workspace_fd() as workspace_fd:
             fd = filter_file.fileno()
             write_filter(fd)
@@ -123,8 +125,6 @@ class LinuxSandbox:
                 args.extend(("--bind", str(private_copy), "/workspace"))
                 command = ["/usr/bin/prlimit", f"--fsize={MAX_BYTES}:{MAX_BYTES}", "--", *command]
             if output_fd is not None:
-                if not Path("/usr/bin/prlimit").is_file():
-                    raise IsolationUnavailable("Install util-linux to limit the sandbox output size.")
                 args.extend(("--dir", str(self.guest_export), "--bind-fd", str(output_fd),
                              str(self.guest_export / output_name)))
                 fds += (output_fd,)

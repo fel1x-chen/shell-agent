@@ -2,7 +2,7 @@
 
 ## Current priority
 
-**Milestone 3.** Correct a failed generated command at most once, require new approval and verify the requested result.
+**Milestone 4.** Compare desktop and CLI review paths for the same command, then support revising a preview before approval.
 
 Work through the six milestones in order. Link passing evidence before checking an item. The [user guide](docs/usage.md) covers shipped behavior. The [architecture](docs/project-overview.md) defines scope and deferred features.
 
@@ -21,9 +21,9 @@ Work through the six milestones in order. Link passing evidence before checking 
 
 ## 2. Controlled workspace writes
 
-| Proposed permission | Allowed effects |
+| Permission | Allowed effects |
 | --- | --- |
-| Read Only | Inspect approved data without changing host files. |
+| Read-only sandbox | Inspect a read-only project with an optional, separately approved one-file export. |
 | Workspace | Run a reviewed command on a private writable copy and apply only approved changes within the selected root. |
 | Host | Explicit opt-in to current-account access followed by approval of each exact command. |
 
@@ -35,10 +35,10 @@ Work through the six milestones in order. Link passing evidence before checking 
 
 ## 3. Bounded error recovery
 
-- [ ] Use exit status and relevant stderr to explain a failure and propose a correction. Test an invalid option and a wrong working directory. Show what changed and require fresh approval.
-- [ ] Keep short sequences tied to the original request and approved scope. Preserve completed steps through clarification. Bound steps, retries and elapsed time. Stop on refusal, cancellation or repeated failure.
-- [ ] Never replay an unknown outcome or silently broaden permissions. Direct input stays model-free unless the user explicitly asks for model assistance.
-- [ ] Verify explicit output, files or state when available. Exercise zero exit with wrong output, missing files and unverified content. Reserve Completed for verified task results and show Executed or Files Produced when appropriate.
+- [x] Use exit status and relevant stderr to explain a failure and propose a correction. Test an invalid option and a wrong working directory. Show what changed and require fresh approval. [Correction tests](tests/test_recovery.py)
+- [x] Keep short sequences tied to the original request and approved scope. Preserve completed steps through clarification. Bound steps, retries and elapsed time. Stop on refusal, cancellation or repeated failure. [Limits and continuity](tests/test_recovery.py) · [Desktop approval](tests/test_desktop.py)
+- [x] Never replay an unknown outcome or silently broaden permissions. Direct input stays model-free unless the user explicitly asks for model assistance. [Crash tests](tests/test_cli.py) · [Scope and direct-input checks](tests/test_recovery.py)
+- [x] Verify explicit output, files or state when available. Exercise zero exit with wrong output, missing files and unverified content. Reserve Completed for verified task results and show Executed or Files Produced when appropriate. [Output verification](tests/test_output_files.py) · [Recovery evidence](tests/test_recovery.py) · [CLI results](tests/test_cli.py)
 
 ## 4. CLI and desktop review
 

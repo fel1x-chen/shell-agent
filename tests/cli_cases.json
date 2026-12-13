@@ -13,6 +13,7 @@
     "events": [
       "approval_requested",
       "launch_requested",
+      "approval_consumed",
       "exited"
     ]
   },
@@ -88,6 +89,7 @@
     "events": [
       "approval_requested",
       "launch_requested",
+      "approval_consumed",
       "exited"
     ]
   },
@@ -104,6 +106,7 @@
     "events": [
       "approval_requested",
       "launch_requested",
+      "approval_consumed",
       "exited"
     ]
   }

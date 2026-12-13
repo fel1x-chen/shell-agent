@@ -1021,6 +1021,34 @@ class DesktopTests(unittest.TestCase):
             self.wait_done()
         self.assertEqual(ui.timeline.topLevelItem(0).text(1), "Completed")
 
+    def test_command_repair_shows_error_and_both_argument_lists_before_approval(self):
+        from shell_agent.desktop import PermissionMode
+        from shell_agent.planner import TaskPlan
+
+        ui = self.ui
+        ui.tabs.setCurrentIndex(1)
+        ui.request.setPlainText("Show the Python version.")
+        ui.expected_output.setText("Python")
+        ui.task_permissions.button(PermissionMode.HOST).setChecked(True)
+        first = TaskPlan(operation="command", argv=[sys.executable, "--versoin"])
+        complete = TaskPlan(operation="complete", message="Python reported its version.")
+        fix = {"arguments": ["--version"], "explanation": "Correct the spelling of the version flag."}
+        with patch("shell_agent.planner.plan_task", side_effect=[first, complete]), patch(
+            "shell_agent.planner.model_content", return_value=json.dumps(fix)
+        ):
+            ui.task_button.click()
+            self.wait_review()
+            ui.approve.click()
+            self.wait_review()
+            self.assertEqual(ui.review_title.text(), "Run corrected command once?")
+            text = ui.review_preview.toPlainText()
+            for value in ("Previous exit", "--versoin", fix["explanation"], "Revised arguments", "--version"):
+                self.assertIn(value, text)
+            self.assertEqual(ui.timeline.currentItem().parent().childCount(), 2)
+            ui.approve.click()
+            self.wait_done()
+        self.assertEqual(ui.timeline.topLevelItem(0).text(1), "Completed")
+
     def test_stepwise_success_and_decline_show_separate_reviews(self):
         from shell_agent.desktop import PermissionMode
 

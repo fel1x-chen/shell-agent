@@ -188,3 +188,32 @@ os._exit(3)
                          ["approval_requested", "launch_requested", "outcome_unknown"])
         self.assertEqual(self.history(), [run])
         self.assertFalse((self.workspace / "report.json").exists())
+
+    def test_crash_during_workspace_apply_never_retries_unknown_or_pending_paths(self):
+        script = """
+from shell_agent.state import State
+from pathlib import Path
+import os
+state = State()
+run = state.start(Path.cwd())
+changes = [{"path": name, "action": "add"} for name in ("first", "second", "third")]
+details = {"changes": changes, "policy": "workspace"}
+run.decide(run.review("workspace_changes", details), True)
+run.claim_command(details)
+run.record_updates(changes)
+for path in ("first", "second"):
+    run.mark_update(path, "unknown")
+    Path(path).write_bytes(b"approved")
+    if path == "second":
+        os._exit(3)
+    run.mark_update(path, "applied")
+"""
+        result = subprocess.run([sys.executable, "-c", script], cwd=self.workspace, env=self.env)
+        self.assertEqual(result.returncode, 3)
+        run, = self.history()
+        self.assertEqual(run["phase"], "outcome_unknown")
+        self.assertEqual([row["status"] for row in run["changes"]], ["applied", "unknown", "pending"])
+        (self.workspace / "second").write_bytes(b"manual change")
+        self.assertEqual(self.history(), [run])
+        self.assertEqual((self.workspace / "second").read_bytes(), b"manual change")
+        self.assertFalse((self.workspace / "third").exists())

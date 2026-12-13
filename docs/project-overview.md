@@ -18,7 +18,12 @@ flowchart TD
     Policy -->|Unsupported or denied| Stop["Explain and stop"]
     Policy -->|Eligible| Review["Preview and one-time approval"]
     Review -->|Approved| Run["Restricted operation, isolated process or explicit host process"]
-    Run --> Result["Output, exit status, explicit checks and audit"]
+    Run -->|Successful workspace changes| Changes["Review diff and confirm removals"]
+    Changes -->|Approved| Apply["Apply per path and verify"]
+    Apply --> Result["Output, exit status, explicit checks and audit"]
+    Run -->|No publication| Result
+    Run -->|Failed task command| Repair["One proposed correction in the same scope"]
+    Repair -->|Revised arguments| Policy
 ```
 
 The desktop and CLI share the same policy. Session state keeps each proposal, approval and result with its original run. Switching views cannot transfer approval. Short command sequences can use observed output to propose a next step. Every new command goes through review.
@@ -28,6 +33,7 @@ The desktop and CLI share the same policy. Session state keeps each proposal, ap
 - Chat answers questions and previews commands. **Review latest command** and CLI `/run` submit a preview for local review. **Review plan** opens the stepwise task view. Direct input is available through **Commands** and `shell-agent run`.
 - Default uses bounded local operations for supported reads and specific publishers. General commands run on a private workspace copy in Windows Sandbox or Linux Bubblewrap. The guest has private temporary storage and no network. Windows Sandbox provides built-in PowerShell.
 - Explicit Host access grants the process the current account's file and network permissions. The preview can identify the command without predicting every path a script will access.
+- Generated task commands can receive one [reviewed correction](usage.md#correcting-a-failed-command). The failed attempt stays in history. Only successful steps supply completion evidence.
 - TCP reports, log archives, CSV projection and scoped HTTPS downloads remain supported examples of controlled operations and artifact checks. [User guide](usage.md)
 
 ## V2.0 scope and stopping point

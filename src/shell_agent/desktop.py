@@ -111,6 +111,13 @@ def review_document(spec):
                 f'<span style="font-family: monospace; white-space: pre-wrap">{value}</span></p>')
 
     parts = []
+    if "correction" in spec:
+        context = spec["correction"]
+        parts.append(section(f"Previous exit {context['exit_code']}", literal(context["stderr"] or "No stderr")))
+        parts.append(section("Proposed fix", literal(context["explanation"])))
+        parts.append(section("Previous arguments", literal(context["previous_arguments"])))
+        if spec["policy"] == "host":
+            parts.append(section("Check the workspace", "The previous command may have made changes."))
     if "changes" in spec:
         parts.append(section("Workspace changes", escape(format_changes(spec["changes"]))))
     if "executable" in spec:
@@ -119,7 +126,7 @@ def review_document(spec):
     if "arguments" in spec:
         args = spec["arguments"]
         rows = "<br>".join(f"{number}. {literal(arg)}" for number, arg in enumerate(args, 1))
-        parts.append(section("Arguments", rows or "None"))
+        parts.append(section("Revised arguments" if "correction" in spec else "Arguments", rows or "None"))
     if "request" in spec:
         rows = "<br>".join(f"{key.replace('_', ' ').title()} · {literal(value)}"
                            for key, value in spec["request"].items())

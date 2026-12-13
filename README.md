@@ -38,8 +38,10 @@ Choose **Change workspace** to select a folder. For chat and planning, enter you
 
 Review the exact command, arguments and working directory before launch. Eligible general commands run offline on a private workspace copy. Inspect the diff before applying changes and confirm deletions separately. Host access requires explicit selection. [Permissions and platform limits](docs/usage.md#command-sandbox)
 
+A failed task command can receive [one proposed correction](docs/usage.md#correcting-a-failed-command). Review the revised arguments before retrying. **Completed** means the task passed an independent result check. Otherwise look for **Executed** or **Files Produced**.
+
 ## Release status
 
-The December 12 candidate is available for evaluation. All 33 valid fixed proposals reached review and all 16 negative controls passed. These tests measure policy behavior. The [first command preview baseline](docs/command-preview-baseline.md) measures generation separately. The two desktop holdouts each scored **0/12** on first submission in default mode. The app still struggles with unfamiliar multi-file tasks, and the Windows holdout also encountered a test-environment limitation. [Release results and raw records](docs/release-dec12.md)
+Workspace change review and command correction are available from source. The December 12 bundles predate these changes. All 33 valid fixed proposals reached review and all 16 negative controls passed on that candidate. The two desktop holdouts each scored **0/12** on first submission in default mode. [Generation baseline](docs/command-preview-baseline.md) · [Release results and raw records](docs/release-dec12.md)
 
 To try the desktop bundle, extract the entire archive and launch `ShellAgent` from its folder. The Windows candidate is unsigned. Enforced Smart App Control blocked it on a clean Windows 11 guest. [Installation and platform requirements](docs/usage.md#desktop) · [Five-minute acceptance walkthrough](docs/usage.md#five-minute-desktop-acceptance)

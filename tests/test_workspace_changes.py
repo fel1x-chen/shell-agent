@@ -12,7 +12,7 @@ from shell_agent.execution import ProcessResult, execute, propose
 from shell_agent.sandbox import IsolationUnavailable
 from shell_agent.state import State
 from shell_agent.tasks import run_command, sandbox_backend
-from shell_agent.workspace_changes import snapshot
+from shell_agent.workspace_changes import snapshot, text_diff
 
 
 class WorkspaceChangeTests(unittest.TestCase):
@@ -40,6 +40,14 @@ class WorkspaceChangeTests(unittest.TestCase):
         os.link(self.private, self.project / "shared.txt")
         with self.assertRaisesRegex(ValueError, "links"):
             snapshot(self.project, self.identity)
+
+    def test_powershell_text_with_a_byte_order_mark_has_a_readable_diff(self):
+        for codec, label in (("utf-8-sig", "UTF-8 BOM"), ("utf-16", "UTF-16 BOM")):
+            with self.subTest(codec=codec):
+                diff = text_diff(b"", "ready".encode(codec), 4096)
+                self.assertIn(f"+++ after ({label})", diff)
+                self.assertIn("+ready", diff)
+        self.assertIsNone(text_diff(b"", b"\x00\xff", 4096))
 
     def test_real_private_workspace_isolation(self):
         if os.name == "nt" and os.getenv("SHELL_AGENT_TEST_WINDOWS_SANDBOX") != "1":

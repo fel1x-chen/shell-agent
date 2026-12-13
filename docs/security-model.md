@@ -21,8 +21,10 @@ flowchart TD
     Policy -->|Eligible| Review["User reviews exact operation"]
     Review -->|Approved once| Run["Restricted operation, isolated command or explicit Host"]
     Run --> Result["Observed result and local audit"]
-    Run -->|Staged export| Publish["Separate publication review"]
-    Publish -->|Approved bytes| File["New workspace file"]
+    Run -->|Staged changes| Publish["Review destinations and bytes"]
+    Publish -->|Removals| Confirm["Confirm removals separately"]
+    Confirm -->|Approved| File["Apply and read back each change"]
+    Publish -->|Approved without removals| File
 ```
 
 ## Execution boundaries in the current candidate
@@ -52,11 +54,11 @@ By default a general command can edit only a private copy of the selected worksp
 | Target substitution between review and use | Pin reviewed workspace identity and reject publication conflicts. Built-in artifact checks do not provide transaction guarantees for arbitrary Host scripts. | [Artifacts](../src/shell_agent/artifacts.py) · [Publication tests](../tests/test_sandbox_publication.py) |
 | Unintended outbound requests | Validate the explicit HTTPS destination, enforce limits and avoid ambient credentials. Host processes have their own access. | [Fetch](../src/shell_agent/https_fetch.py) · [TLS fixtures](../tests/test_https_fetch.py) |
 | False completion | Separate process exit, file production and verified task completion. Only explicit checks establish the properties they test. | [Output checks](../src/shell_agent/output_files.py) · [Tests](../tests/test_output_files.py) |
-| Excessive work | Bound stepwise planning, command duration and captured output. A timed-out command may have produced partial effects. | [Task limits](../src/shell_agent/tasks.py) · [Timeout tests](../tests/test_host_execution.py) |
+| Excessive work or unsafe retries | Four steps, three clarification answers and one correction within ten minutes. A correction goes through fresh approval with the same program and scope. A timed-out host command may have produced partial effects. | [Task limits](../src/shell_agent/tasks.py) · [Recovery](../tests/test_recovery.py) · [Timeout tests](../tests/test_host_execution.py) |
 
 ## Data handling and audit
 
-Natural-language generation sends requests, relevant history and selected context to DeepSeek. Planning can include diagnostic output without a separate consent prompt. Direct commands skip the model. Local help probes execute installed programs and require review.
+Natural-language generation sends requests, relevant history and selected context to DeepSeek. Correction requests can include command arguments, the working directory, exit code and bounded stderr without a separate consent prompt. Output is untrusted. The model cannot authorize execution. A corrected script can change effects within the approved scope, so inspect the entire script. Direct commands skip the model. Local help probes execute installed programs and require review.
 
 SQLite stores session and run state. Approval records include a specification digest and argument count. Chat transcripts and saved output can still contain sensitive data. The local audit is mutable by the account owner. A digest identifies the recorded specification and cannot prove host integrity. See [history and retention](usage.md#sessions-and-history).
 

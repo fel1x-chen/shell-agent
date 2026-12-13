@@ -1,4 +1,5 @@
 """Bounded private workspace copies and reviewed publication."""
+from codecs import BOM_UTF8, BOM_UTF16_LE, BOM_UTF16_BE
 from collections import defaultdict
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
@@ -171,15 +172,24 @@ def describe(entry):
 def text_diff(old, new, budget):
     if not budget or max(len(old), len(new)) > 32 * 1024:
         return None
+
+    def decode(data, label):
+        if data.startswith(BOM_UTF8):
+            return data.decode("utf-8-sig"), label + " (UTF-8 BOM)"
+        if data.startswith((BOM_UTF16_LE, BOM_UTF16_BE)):
+            return data.decode("utf-16"), label + " (UTF-16 BOM)"
+        return data.decode("utf-8"), label
+
     try:
-        left, right = old.decode("utf-8"), new.decode("utf-8")
+        left, source = decode(old, "before")
+        right, destination = decode(new, "after")
     except UnicodeDecodeError:
         return None
     if any(not ch.isprintable() and ch not in "\r\n\t" for ch in left + right):
         return None
     if max(left.count("\n"), right.count("\n")) > 1000:
         return None
-    lines = unified_diff(left.splitlines(True), right.splitlines(True), fromfile="before", tofile="after")
+    lines = unified_diff(left.splitlines(True), right.splitlines(True), fromfile=source, tofile=destination)
     diff = "".join(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n" for line in lines)
     return diff if len(diff) <= budget else None
 
