@@ -2,6 +2,8 @@
 
 ## 2026-12-13
 
+- `src/shell_agent/planner.py` now describes the backend’s read-only working directory and absolute export path. `src/shell_agent/chat.py` distinguishes direct argv from requested pipelines. The preview runner normalizes fixture newlines across checkouts.
+
 - Added `SECURITY.md`, `docs/security-model.md` and README navigation. [First previews](docs/command-preview-baseline.md) at `eb0fcac` matched 24/32 explicit requests. Four exports targeted the read-only guest directory. Two direct requests used shell wrappers and two pipelines omitted the pipe. No generated command ran.
 
 - Froze nine bilingual preview scenarios in `tests/command_previews.json`. `scripts/evaluate_previews.py` captures the first Chat reply before any filename correction and never launches generated commands.

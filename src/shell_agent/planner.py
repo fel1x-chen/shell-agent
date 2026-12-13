@@ -24,9 +24,12 @@ DEEPSEEK_MODEL = "deepseek-flash"
 
 
 def sandbox_output_instructions():
-    directory = WindowsSandbox.guest_export if os.name == "nt" else LinuxSandbox.guest_export
-    return (f" For a command producing one explicitly named new workspace text file, set sandbox_output "
-            f"to its basename and write UTF-8 to {directory / 'NAME'} (replace NAME with that basename). "
+    backend = WindowsSandbox if os.name == "nt" else LinuxSandbox
+    return (f" Isolated commands start in the read-only guest workspace {backend.guest_workspace}. "
+            "For one explicitly named new workspace text file, set sandbox_output to its basename. "
+            f"Inside the command, write UTF-8 to the absolute guest path {backend.guest_export / 'NAME'}. "
+            f"For example, sandbox_output=report.txt requires the script to write to "
+            f"{backend.guest_export / 'report.txt'}. A relative output path would write to the read-only project. "
             "The user separately approves publication of the resulting bytes. Supported extensions: "
             ".txt, .md, .log, .json, .csv; limit 256 KiB. Otherwise omit sandbox_output.")
 
