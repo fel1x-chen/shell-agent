@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from openai import OpenAI
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .retrieval import planner_index, retrieve
+from .retrieval import add_references, planner_index, retrieve
 from .output_files import OutputFile, declared_files
 from .sandbox import LinuxSandbox
 from .windows_sandbox import WindowsSandbox
@@ -426,14 +426,7 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         if notes:
             if diagnostic is not None:
                 diagnostic("Planning references: " + ", ".join(note["source"] for note in notes))
-            messages[0]["content"] += (
-                "\nReference documentation for matching operations. Use the user's requested scope and parameters; "
-                "the examples do not add requirements.\n"
-                + "\n\n".join(
-                    f"{note['title']} ({note['source']})\n{note['text'] if rag == 'baseline' else note['section']}"
-                    for note in notes
-                )
-            )
+            add_references(messages, notes, field="text" if rag == "baseline" else "section")
     content = model_content(key, model, messages)
     context = {"workspace": workspace}
     proposal = TaskPlan.model_validate_json(content, context=context)

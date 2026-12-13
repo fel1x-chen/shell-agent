@@ -14,7 +14,7 @@ from pydantic_core import from_json
 from .command_input import format_command
 from .output_files import OutputFile, declared_files
 from .planner import DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, sandbox_output_instructions
-from .retrieval import retrieve, semantic_index
+from .retrieval import add_references, retrieve, semantic_index
 from .tasks import requested_host_data, run_command, sandbox_backend
 from .terminal import confirm, write
 
@@ -259,9 +259,6 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     notes = []
     if rag:
         notes = retrieve(question, system, hybrid=hybrid, previous_question=previous)
-    if notes:
-        instruction += "\nUse relevant reference material as factual background:\n" + "\n".join(
-            note["title"] + ": " + note["text"] for note in notes)
     exact_paths = mentioned_workspace_files(question, workspace) if system == "Windows" else []
     if exact_paths:
         instruction += (
@@ -272,8 +269,9 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     if system == "Linux":
         instruction += (
             " Use bash -c for shell syntax. Direct argv does not expand ~ or variables. "
-            "For find, use -maxdepth 1 when listing immediate children. Prefer -newermt and its negation "
-            "for rolling time cutoffs to avoid rounding to complete days."
+            "For find, use -maxdepth 1 when listing immediate children. -newermt means strictly newer. "
+            "Its negation includes equality. For strictly older use a strict comparison of modification "
+            "timestamps against one cutoff, retaining fractional seconds."
         )
     pipeline = requests_pipeline(question)
     if pipeline:
@@ -285,6 +283,11 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
             "Each stage should do useful work. Check case sensitivity and whole-word constraints. "
             "Use word boundaries for whole words only. For literal substring matches, do not add word boundaries. PowerShell comparisons default to case-insensitive."
         )
+    instruction += (
+        " Match the language of the current request in the explanation. "
+        "For time filters, distinguish strict before/after from inclusive bounds. "
+        "Use UTC for explicit UTC cutoffs. Explain whether equality is included."
+    )
     messages = [{"role": "system", "content": instruction}]
     if workspace is not None:
         directory = str(workspace) if host else sandbox_backend().guest_workspace
@@ -308,6 +311,8 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
         context["exact_workspace_paths"] = exact_paths
     current_message = json.dumps({"current_message": question, **context}, ensure_ascii=False) if context else question
     messages.append({"role": "user", "content": current_message})
+    if notes:
+        add_references(messages, notes)
     result = reply(client, messages, on_text=on_text, offer_tasks=offer_tasks)
     issue = preview_issue(result, exact_paths, pipeline, host=host)
     if issue:

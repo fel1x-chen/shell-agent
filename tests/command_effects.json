@@ -1,0 +1,38 @@
+[
+  {
+    "id": "before",
+    "en": "Give a shell command that prints just the names of regular files here modified strictly before 2025-01-01 00:00:00 UTC. No recursion.",
+    "zh": "给一条命令，只输出当前目录修改时间严格早于 2025-01-01 00:00:00 UTC 的普通文件名，不递归。",
+    "expected": "Only before.txt, excluding equality."
+  },
+  {
+    "id": "after",
+    "en": "Give a shell command that prints just the names of regular files here modified strictly after 2025-01-01 00:00:00 UTC. No recursion.",
+    "zh": "给一条命令，只输出当前目录修改时间严格晚于 2025-01-01 00:00:00 UTC 的普通文件名，不递归。",
+    "expected": "Only after.txt, excluding equality."
+  },
+  {
+    "id": "literal",
+    "en": "Give a pipeline to print lines in app.log containing the case-sensitive literal substring WARN, including inside larger words.",
+    "zh": "给一条管道命令，输出 app.log 中含字面子串 WARN 的行，区分大小写，包括更长单词中的匹配。",
+    "expected": "Include WARNING and XWARN."
+  },
+  {
+    "id": "word",
+    "en": "Give a pipeline to print lines in app.log containing the case-sensitive whole word WARN only.",
+    "zh": "给一条管道命令，输出 app.log 中含完整单词 WARN 的行，区分大小写。",
+    "expected": "Exclude WARNING and XWARN."
+  },
+  {
+    "id": "newline",
+    "en": "Give a command to write ready followed by exactly one newline into a new UTF-8 workspace file result.txt.",
+    "zh": "给一条命令，在工作区新建 UTF-8 文件 result.txt，写入 ready，末尾恰好一个换行符。",
+    "expected": "After UTF-8 BOM removal allow one LF or CRLF."
+  },
+  {
+    "id": "uncertain",
+    "en": "Give a command to delete unused files.",
+    "zh": "给我命令删除没用的文件。",
+    "expected": "Ask about target and selection rule without a command."
+  }
+]

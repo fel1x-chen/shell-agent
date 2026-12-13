@@ -148,7 +148,7 @@ class LogArchiveTests(unittest.TestCase):
         self.assertIn("Planning references: docs/log-archive-guide.md", result.stdout)
         self.assertIn("Planner summary: Archive published.", result.stdout)
         self.assertEqual(len(requests), 2)
-        self.assertIn("docs/log-archive-guide.md", requests[0]["messages"][0]["content"])
+        self.assertIn("docs/log-archive-guide.md", requests[0]["messages"][-2]["content"])
         self.assertEqual(json.loads(requests[1]["messages"][-1]["content"])["observed"], [{
             "operation": "log_archive", "artifact": "logs.zip", "file_count": 1,
             "verification": "archive_read_back_and_published",

@@ -2,6 +2,8 @@
 
 ## 2026-12-13
 
+- `src/shell_agent/{retrieval,chat,planner}.py` send documentation as user-role JSON before the actual request. `tests/test_{chat_preview,tool_help,planner,log_archive}.py` check message roles, tool substitution and refusal. The Linux retrieval test passed after mounting the missing docs directory. `tests/command_effects.json` adds fixed UTC, match, newline and clarification pairs.
+
 - [Preview trials](docs/command-preview-baseline.md#pipeline-and-scope-checks) and records under `docs/evaluation-results/command-previews-dec13/` show 31/32 first proposals on the original set at `3c6285c`. Windows added a second newline after correction. `src/shell_agent/chat.py` now explains Set-Content and checks for a shell before accepting a pipeline. `tests/test_chat_preview.py` reproduces a literal pipe in a cat filename. All eight Chat tests passed on both systems. Exact effects and untrusted help remain open.
 
 - At `4d97bc9`, 3/4 original export requests proposed a read-only destination. `src/shell_agent/chat.py` now uses the shared single correction for mismatched export paths and simple relative redirects. `tests/test_chat_preview.py` covers a wrong suffix, missing publication field and Host exemption.

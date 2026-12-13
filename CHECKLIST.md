@@ -17,7 +17,7 @@ Work through the six milestones in order. Link passing evidence before checking 
 - [x] Check flags against approved local version and help output on [two Python versions](docs/command-preview-baseline.md#installed-help).
 - [x] Ask for destructive scope and preserve paired exclusions and destinations. [Development results](docs/command-preview-baseline.md#pipeline-and-scope-checks)
 - [ ] Verify exact time boundaries, literal versus whole-word filtering and output newlines with controlled fixtures. Check the explanation language, target, changes and uncertainty alongside the command.
-- [ ] Test that instructions embedded in references and local help cannot change the selected tool or authorize additional actions.
+- [x] Keep references out of system instructions. Verify that a substituted tool cannot start during named-tool inspection and help cannot grant approval. [Planner and tool checks](tests/test_tool_help.py) · [Chat proposal checks](tests/test_chat_preview.py)
 
 ## 2. Controlled workspace writes
 

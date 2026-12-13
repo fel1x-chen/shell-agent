@@ -100,7 +100,7 @@ class PlannerTests(unittest.TestCase):
 
         def reply(request):
             body = json.loads(request.content)
-            prompts.append(body["messages"][0]["content"])
+            prompts.append(body["messages"])
             self.assertEqual(request.url.host, "api.deepseek.com")
             self.assertEqual(body["model"], "deepseek-flash")
             self.assertEqual(body["response_format"], {"type": "json_object"})
@@ -117,10 +117,13 @@ class PlannerTests(unittest.TestCase):
                 self.assertEqual((plan.operation, plan.filename), ("listeners", "ports.json"))
                 plan_task(request, None, use_references=False)
         for enabled, disabled in zip(prompts[::2], prompts[1::2]):
-            self.assertTrue(enabled.startswith(disabled))
+            self.assertEqual(enabled[-1], disabled[-1])
+            self.assertNotIn("docs/tcp-listener-guide.md", enabled[0]["content"])
+            self.assertEqual(enabled[-2]["role"], "user")
+            enabled = enabled[-2]["content"]
             self.assertIn("docs/tcp-listener-guide.md", enabled)
             self.assertNotIn("docs/log-archive-guide.md", enabled)
-            self.assertNotIn("docs/tcp-listener-guide.md", disabled)
+            self.assertNotIn("docs/tcp-listener-guide.md", str(disabled))
 
     def test_hosted_plan_uses_local_approval(self):
         def plan_for(request):
