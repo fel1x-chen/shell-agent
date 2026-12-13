@@ -1,5 +1,9 @@
 # Release work log
 
+## 2026-12-13
+
+- Reorganized [CHECKLIST.md](CHECKLIST.md) around workspace operations, planning recovery, reviewed sandbox changes, network access and release checks. Start with a batch-rename regression. Workspace remains a proposed default pending cross-platform isolation and publication tests. The 24 observed tasks now count as regression cases.
+
 ## 2026-12-12
 
 - Candidate D (`795d63e`) binds workspace reads and scope clarification to the selected directory. Both platforms accepted an explicit workspace read and verified the CSV workflow in the CLI and GUI. No-provider CI needed a Windows test correction for the runner's short-name TEMP alias. [Workspace evidence](docs/evaluation-results/release-dec12/candidate-d-workspace.json)
