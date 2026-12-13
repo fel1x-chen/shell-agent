@@ -2,9 +2,11 @@
 
 ## 2026-12-13
 
+- Added `SECURITY.md`, `docs/security-model.md` and README navigation. [First previews](docs/command-preview-baseline.md) at `eb0fcac` matched 24/32 explicit requests. Four exports targeted the read-only guest directory. Two direct requests used shell wrappers and two pipelines omitted the pipe. No generated command ran.
+
 - Froze nine bilingual preview scenarios in `tests/command_previews.json`. `scripts/evaluate_previews.py` captures the first Chat reply before any filename correction and never launches generated commands.
 
-- Refocused `README.md`, `docs/usage.md`, `docs/project-overview.md` and `CHECKLIST.md` on bilingual shell command generation, explicit approval and controlled execution. The next step is a first-proposal baseline. Workspace writes remain planned. The 24 broader desktop cases are supplementary evidence. The seven command and security targets are unmeasured against the new protocol.
+- Refocused `README.md`, `docs/usage.md`, `docs/project-overview.md` and `CHECKLIST.md` on bilingual shell command generation, explicit approval and controlled execution. Workspace writes remain planned. The 24 broader desktop cases are supplementary evidence. Release targets require independent evaluation.
 
 ## 2026-12-12
 

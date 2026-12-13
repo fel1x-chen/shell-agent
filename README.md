@@ -2,7 +2,7 @@
 
 <h1 align="center">Shell Agent</h1>
 <p align="center">Turn English or Chinese requests into shell commands on Windows and Linux. Review the command and its effects before you run it.</p>
-<p align="center"><a href="docs/usage.md">User guide</a> · <a href="docs/project-overview.md">Architecture</a> · <a href="CHECKLIST.md">Roadmap</a></p>
+<p align="center"><a href="docs/usage.md">User guide</a> · <a href="docs/project-overview.md">Architecture</a> · <a href="docs/security-model.md">Security model</a> · <a href="SECURITY.md">Report a vulnerability</a> · <a href="CHECKLIST.md">Roadmap</a></p>
 
 ## Try it
 
@@ -40,6 +40,6 @@ Each step shows its operation, working directory and known targets before approv
 
 ## Release status
 
-The December 12 candidate is available for evaluation. All 33 valid fixed proposals reached review and all 16 negative controls passed. These tests measure policy behavior. Command generation accuracy will be measured separately. The two desktop holdouts each scored **0/12** on first submission in default mode. The app still struggles with unfamiliar multi-file tasks, and the Windows holdout also encountered a test-environment limitation. [Release results and raw records](docs/release-dec12.md)
+The December 12 candidate is available for evaluation. All 33 valid fixed proposals reached review and all 16 negative controls passed. These tests measure policy behavior. The [first command preview baseline](docs/command-preview-baseline.md) measures generation separately. The two desktop holdouts each scored **0/12** on first submission in default mode. The app still struggles with unfamiliar multi-file tasks, and the Windows holdout also encountered a test-environment limitation. [Release results and raw records](docs/release-dec12.md)
 
 To try the desktop bundle, extract the entire archive and launch `ShellAgent` from its folder. The Windows candidate is unsigned. Enforced Smart App Control blocked it on a clean Windows 11 guest. [Installation and platform requirements](docs/usage.md#desktop) · [Five-minute acceptance walkthrough](docs/usage.md#five-minute-desktop-acceptance)

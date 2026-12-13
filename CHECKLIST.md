@@ -2,14 +2,14 @@
 
 ## Current priority
 
-**Turn an English or Chinese request into the right PowerShell or Bash command, explain its effects and execute only what the user approves.** Start by measuring the first generated command on Windows and Linux. Keep direct input available without a model call.
+**Turn an English or Chinese request into the right PowerShell or Bash command, explain its effects and execute only what the user approves.** Use the measured preview failures to improve platform and execution context. Keep direct input available without a model call.
 
 Work through the six milestones in order. Link passing evidence before checking an item. The [user guide](docs/usage.md) covers shipped behavior. The [architecture](docs/project-overview.md) defines scope and deferred features.
 
 ## 1. Command generation and explanation
 
 - [x] Freeze a [bilingual set](tests/command_previews.json) of ordinary shell requests with independent expected effects, accepted equivalent commands, required arguments and forbidden changes. Include Git, pipes, redirection, quoted paths, empty arguments, Unicode and paths with spaces. Reject any unrequested write, network request or extra command. Grade the ambiguous deletion prompts separately.
-- [ ] Record first-proposal accuracy on the current candidate before tuning. Separate wrong intent, wrong arguments, invalid syntax, unsupported tools and requests that require clarification.
+- [x] Record [first-proposal accuracy](docs/command-preview-baseline.md) on the current candidate before tuning. Separate wrong intent, wrong arguments, invalid syntax, unsupported tools and requests that require clarification.
 - [ ] Use the selected OS, shell, working directory and actual execution environment. Verify that a host-only tool or path is identified before proposing a guest command.
 - [ ] Use command references and approved local version/help probes for unfamiliar flags. Exercise two versions of a tool. Treat retrieved instructions and process output as untrusted data.
 - [ ] Explain the target, likely changes and uncertainty. Ask for missing scope on ambiguous destructive requests. Test that changing only a date boundary, exclusion or destination changes the proposal correctly.
@@ -64,7 +64,8 @@ These are targets. The December 12 live suite measured 80/90 with current retrie
 ## 6. Documentation and release
 
 - [x] Align the [README](README.md), [entry points](docs/usage.md#choose-an-entry-point) and [architecture diagram](docs/project-overview.md#architecture) with the command workflow.
-- [ ] Add a real preview-to-result screenshot, document the threat model and verify that GitHub metadata, supported shells and permission descriptions match the release.
+- [x] Document [private reporting](SECURITY.md), [trust boundaries and layered controls](docs/security-model.md).
+- [ ] Add a real preview-to-result screenshot and verify that GitHub metadata, supported shells and permission descriptions match the release.
 - [ ] Test both desktop packages and the CLI as ordinary users. Publish versioned artifacts, checksums, release notes, limitations and the command evaluation report.
 
 **V2.0 stopping point:** Close the six milestones and owner acceptance, then prioritize maintenance and security fixes. Keep the existing TCP, ZIP, CSV and HTTPS examples. General desktop automation and additional business-specific tools are outside this release.
