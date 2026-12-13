@@ -135,6 +135,8 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     shell = shell_name()
     first_message = state.title_source(session, question)
     example = {"explanation": "Answer", "command": ["git", "--version"], "target_scope": "workspace"}
+    if not host:
+        example["sandbox_output"] = None
     if offer_tasks:
         example.update(command=None, target_scope=None, task_request=None)
     if first_message is not None:
@@ -150,7 +152,7 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
         "on Windows or bash with -c on Linux, and put the entire script in one argument. "
         "Preserve explicitly requested invocation forms. A direct invocation uses the program itself "
         "with each literal argument (including empty strings) in its own array element. "
-        "An explicit pipeline request requires a shell pipeline. "
+        "For an explicitly requested pipeline include a pipe operator between commands, even when a single tool could do the work. "
         "Use the current workspace as the working directory. Set target_scope to workspace, guest, or host "
         "to distinguish workspace data, private sandbox data, and real host data outside the workspace. "
         "When revising a proposal, retain "

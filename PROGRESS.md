@@ -2,6 +2,8 @@
 
 ## 2026-12-13
 
+- First retest at `14be658`: 27/32. Both Windows exports named the guest path but omitted publication metadata. Added the missing optional field to the default Chat schema example in `src/shell_agent/chat.py` and clarified the paired requirements in `planner.py`.
+
 - `src/shell_agent/planner.py` now describes the backend’s read-only working directory and absolute export path. `src/shell_agent/chat.py` distinguishes direct argv from requested pipelines. The preview runner normalizes fixture newlines across checkouts.
 
 - Added `SECURITY.md`, `docs/security-model.md` and README navigation. [First previews](docs/command-preview-baseline.md) at `eb0fcac` matched 24/32 explicit requests. Four exports targeted the read-only guest directory. Two direct requests used shell wrappers and two pipelines omitted the pipe. No generated command ran.

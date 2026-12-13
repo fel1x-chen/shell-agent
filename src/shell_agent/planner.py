@@ -25,11 +25,13 @@ DEEPSEEK_MODEL = "deepseek-flash"
 
 def sandbox_output_instructions():
     backend = WindowsSandbox if os.name == "nt" else LinuxSandbox
+    export_path = backend.guest_export / "report.txt"
     return (f" Isolated commands start in the read-only guest workspace {backend.guest_workspace}. "
             "For one explicitly named new workspace text file, set sandbox_output to its basename. "
             f"Inside the command, write UTF-8 to the absolute guest path {backend.guest_export / 'NAME'}. "
-            f"For example, sandbox_output=report.txt requires the script to write to "
-            f"{backend.guest_export / 'report.txt'}. A relative output path would write to the read-only project. "
+            f'For example, include "sandbox_output": "report.txt" in the response AND use {export_path} '
+            "as the write destination inside the script. Both are required. "
+            "A relative output path would write to the read-only project. "
             "The user separately approves publication of the resulting bytes. Supported extensions: "
             ".txt, .md, .log, .json, .csv; limit 256 KiB. Otherwise omit sandbox_output.")
 
