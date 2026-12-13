@@ -77,16 +77,17 @@ def copy_workspace(source, target, identity):
         copy_children(source, target)
 
 
-def config_xml(root):
+def config_xml(root, *, private_copy=None):
     config = ET.Element("Configuration")
     for name in ("Networking", "ClipboardRedirection", "AudioInput", "VideoInput", "PrinterRedirection", "VGpu"):
         ET.SubElement(config, name).text = "Disable"
     mapped = ET.SubElement(config, "MappedFolders")
     for name in ("workspace", "input", "result"):
         folder = ET.SubElement(mapped, "MappedFolder")
-        ET.SubElement(folder, "HostFolder").text = str(root / name)
+        writable = name == "workspace" and private_copy is not None
+        ET.SubElement(folder, "HostFolder").text = str(private_copy if writable else root / name)
         ET.SubElement(folder, "SandboxFolder").text = str(GUEST_ROOT / name)
-        ET.SubElement(folder, "ReadOnly").text = "false" if name == "result" else "true"
+        ET.SubElement(folder, "ReadOnly").text = "false" if writable or name == "result" else "true"
     return ET.tostring(config, encoding="unicode")
 
 
@@ -166,7 +167,7 @@ class WindowsSandbox:
             raise IsolationUnavailable(f"Windows Sandbox {args[0]} failed (exit {process.returncode}). {detail}")
         return stdout
 
-    def run(self, argv, on_cancel, cancelled, output_limit, *, export_name=None):
+    def run(self, argv, on_cancel, cancelled, output_limit, *, export_name=None, private_copy=None):
         started = monotonic()
         instance = str(uuid4())
         root = Path(mkdtemp(prefix="shell-agent-wsb-"))
@@ -183,8 +184,9 @@ class WindowsSandbox:
             reviewed = self.workspace.stat()
             if (reviewed.st_dev, reviewed.st_ino) != self.workspace_identity:
                 raise IsolationUnavailable("The sandbox workspace changed after review.")
-            with pinned_workspace(self.workspace, reviewed):
-                copy_workspace(self.workspace, root / "workspace", self.workspace_identity)
+            if private_copy is None:
+                with pinned_workspace(self.workspace, reviewed):
+                    copy_workspace(self.workspace, root / "workspace", self.workspace_identity)
             (inputs / "runner.ps1").write_bytes(files("shell_agent").joinpath("windows_runner.ps1").read_bytes())
             (inputs / "command.json").write_text(json.dumps({
                 "executable": str(argv[0]), "arguments": subprocess.list2cmdline(argv[1:]),
@@ -201,7 +203,8 @@ class WindowsSandbox:
                     self.progress("Starting a fresh Windows Sandbox and waiting for PowerShell…")
                 startup = monotonic()
                 startup_deadline = startup + 75
-                response = self.invoke(["start", "--id", instance, "--config", config_xml(root)],
+                config = config_xml(root, private_copy=private_copy)
+                response = self.invoke(["start", "--id", instance, "--config", config],
                                        deadline=startup_deadline, cancelled=cancelled)
                 if str(json.loads(response.decode("utf-8-sig"))["Id"]).casefold() != instance:
                     raise IsolationUnavailable("Windows Sandbox did not confirm the requested instance.")

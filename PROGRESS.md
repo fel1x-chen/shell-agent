@@ -2,6 +2,8 @@
 
 ## 2026-12-13
 
+- `src/shell_agent/{execution,sandbox,windows_sandbox,workspace_changes}.py` stage bounded private trees. Real Windows Sandbox and Debian Bubblewrap runs in `tests/test_workspace_changes.py` created three directories, changed a copied file and failed outside access and socket checks. Both original trees stayed intact. Guest growth is sampled, not a disk quota.
+
 - `src/shell_agent/{execution,state,tasks}.py` consume the approved digest at launch and recheck working directory and executable identities. `tests/test_{state,audit,sandbox_publication}.py` cover substitutions, replay and platform-specific guest paths. Linux passed 29 tests, Windows passed 27 with two Linux skips. The Windows test runner needed a clean Git environment for temporary repositories.
 
 - Milestone 1 verified on development fixtures. [Controlled results](docs/command-preview-baseline.md#controlled-command-effects) and `tests/command_effects.json` cover UTC cutoffs, filtering and newline bytes. At `de71a55`, 19/20 outputs matched. Linux printed ./before.txt. At `12c3d39`, basename guidance in `src/shell_agent/chat.py` yielded 10/10 final Linux outputs including one corrected pipeline. Next up is approval binding for controlled writes.

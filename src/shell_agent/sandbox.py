@@ -98,7 +98,7 @@ class LinuxSandbox:
             os.close(fd)
 
     @contextmanager
-    def launch(self, command, *, output_fd=None, output_name=None):
+    def launch(self, command, *, output_fd=None, output_name=None, private_copy=None):
         with TemporaryFile() as filter_file, self.workspace_fd() as workspace_fd:
             fd = filter_file.fileno()
             write_filter(fd)
@@ -114,7 +114,14 @@ class LinuxSandbox:
                     args.extend(("--symlink", os.readlink(path), str(path)))
                 elif path.is_dir():
                     args.extend(("--ro-bind", str(path), str(path)))
-            fds = (fd, workspace_fd)
+            fds = (fd,)
+            if private_copy is None:
+                args.extend(("--ro-bind-fd", str(workspace_fd), "/workspace"))
+                fds += (workspace_fd,)
+            else:
+                from .workspace_changes import MAX_BYTES
+                args.extend(("--bind", str(private_copy), "/workspace"))
+                command = ["/usr/bin/prlimit", f"--fsize={MAX_BYTES}:{MAX_BYTES}", "--", *command]
             if output_fd is not None:
                 if not Path("/usr/bin/prlimit").is_file():
                     raise IsolationUnavailable("Install util-linux to limit the sandbox output size.")
@@ -124,7 +131,7 @@ class LinuxSandbox:
                 limit = EXPORT_LIMIT + 1
                 command = ["/usr/bin/prlimit", f"--fsize={limit}:{limit}", "--", *command]
             args.extend((
-                "--ro-bind-fd", str(workspace_fd), "/workspace", "--tmpfs", "/tmp",
+                "--tmpfs", "/tmp",
                 "--dev", "/dev", "--proc", "/proc", "--remount-ro", "/",
                 "--chdir", "/workspace", "--setenv", "PATH", "/usr/bin:/usr/local/bin",
                 "--setenv", "HOME", "/tmp", "--setenv", "TMPDIR", "/tmp",

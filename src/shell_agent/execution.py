@@ -4,7 +4,7 @@ from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 import signal
 import subprocess
 from time import monotonic, sleep
@@ -14,6 +14,7 @@ import psutil
 from .sandbox import EXPORT_LIMIT, LinuxSandbox
 from .tool_help import binary_fingerprint
 from .windows_sandbox import WindowsSandbox
+from .workspace_changes import Entry, StageMonitor, populate, snapshot
 
 
 class PolicyError(ValueError):
@@ -50,13 +51,16 @@ class Proposal:
                 identity["launcher_id"] = binary_fingerprint(self.sandbox.launcher)
             export = ({"guest_output": str(self.sandbox.guest_export / self.export_name),
                        "destination": str(self.cwd / self.export_name)} if self.export_name else {})
-            return {**identity, "decision": "approval_required", "reason": "isolated_command",
+            writable = self.policy == "workspace"
+            effects = ("private writable workspace copy (32 MiB, 2,048 entries), no network; "
+                       "host changes require a separate review" if writable else self.sandbox.effects)
+            return {**identity, "decision": "approval_required", "reason": self.policy + "_command",
                     "executable": str(self.executable), "arguments": self.arguments,
                     "cwd": self.sandbox.guest_workspace, "workspace_source": str(self.cwd),
                     "workspace_identity": self.sandbox.workspace_identity,
-                    "mode": self.mode, "policy": "isolated", "targets": None,
+                    "mode": self.mode, "policy": self.policy, "targets": None,
                     "output": "captured stdout and stderr",
-                    "effects": self.sandbox.effects, **export}
+                    "effects": effects, **export}
         return {**identity, "decision": "approval_required", "reason": self.policy + "_command",
                 "output": "captured stdout and stderr; host code may redirect output" if self.policy == "host" else "captured stdout and stderr",
                 "effects": "current-account file and network access; targets unknown" if self.policy == "host" else "read Git metadata",
@@ -125,6 +129,7 @@ class ProcessResult:
     elapsed: float
     truncated: bool
     artifact: bytes | None = None
+    trees: tuple[dict[str, Entry], dict[str, Entry]] | None = None
 
 
 def available(stream):
@@ -192,11 +197,31 @@ def execute(proposal, run, *, cancelled=None):
     if cancelled is not None and cancelled():
         run.transition("running", "cancelling", "termination_requested")
         return ProcessResult(None, b"", b"", 0, False), "cancelled"
+    if proposal.policy != "workspace":
+        return run_process(proposal, run, cancelled)
+    before = snapshot(proposal.cwd, proposal.sandbox.workspace_identity, cancelled)
+    with TemporaryDirectory(prefix="shell-agent-work-") as tmp:
+        private = Path(tmp).resolve()
+        if private.is_relative_to(proposal.cwd):
+            raise Denied("Choose a workspace outside the temporary staging area.")
+        populate(private, before, cancelled)
+        monitor = StageMonitor(private, cancelled)
+        result, event = run_process(proposal, run, monitor, private)
+        if monitor.error:
+            raise monitor.error
+        if event == "exited" and result.returncode == 0:
+            result.trees = before, snapshot(private, monitor.identity, cancelled)
+        return result, event
+
+
+def run_process(proposal, run, cancelled, private_copy=None):
     if isinstance(proposal.sandbox, WindowsSandbox):
         def mark_cancelling():
             run.transition("running", "cancelling", "termination_requested")
 
         options = {"export_name": proposal.export_name} if proposal.export_name is not None else {}
+        if private_copy is not None:
+            options["private_copy"] = private_copy
         result, event = proposal.sandbox.run(
             [proposal.executable, *proposal.arguments], mark_cancelling, cancelled, OUTPUT_LIMIT, **options,
         )
@@ -224,6 +249,8 @@ def execute(proposal, run, *, cancelled=None):
         staged = None
         if proposal.sandbox is not None:
             options = {}
+            if private_copy is not None:
+                options["private_copy"] = private_copy
             if proposal.export_name is not None:
                 staged = stack.enter_context(NamedTemporaryFile(buffering=0))
                 # An untouched slot is different from an explicitly generated empty text file.
