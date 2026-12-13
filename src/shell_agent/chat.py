@@ -271,7 +271,9 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
             " Use bash -c for shell syntax. Direct argv does not expand ~ or variables. "
             "For find, use -maxdepth 1 when listing immediate children. -newermt means strictly newer. "
             "Its negation includes equality. For strictly older use a strict comparison of modification "
-            "timestamps against one cutoff, retaining fractional seconds."
+            "timestamps against one cutoff, retaining fractional seconds. For a fixed whole-second "
+            "UTC cutoff, compare against the previous second ending in .999999999 UTC with ! -newermt. "
+            "Include UTC explicitly in the date string."
         )
     pipeline = requests_pipeline(question)
     if pipeline:
@@ -283,8 +285,10 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
             "Each stage should do useful work. Check case sensitivity and whole-word constraints. "
             "Use word boundaries for whole words only. For literal substring matches, do not add word boundaries. PowerShell comparisons default to case-insensitive."
         )
+    prose = re.sub(r"""'[^']*'|"[^"]*"|`[^`]*`""", "", question)
+    language = "Chinese" if re.search(r"[\u3400-\u9fff]", prose) else "English"
     instruction += (
-        " Match the language of the current request in the explanation. "
+        f" Write the explanation in {language}. Keep command text and filenames literal. "
         "For time filters, distinguish strict before/after from inclusive bounds. "
         "Use UTC for explicit UTC cutoffs. Explain whether equality is included."
     )
