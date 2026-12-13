@@ -2,7 +2,7 @@
 
 ## 2026-12-13
 
-- Added `tests/command_context.json` and `--cases` for bilingual preview checks. Chat receives the selected workspace and execution mode in both interfaces. The prompts address pipeline form and unclear destructive scope. Live validation pending.
+- Added `tests/command_context.json` and `--cases` for bilingual preview checks. Chat receives the selected workspace and execution mode in both interfaces. The prompts address pipeline form and unclear destructive scope. The first extra Linux count case in Chinese lost the requested pipe. Chat now checks explicit pipeline form, allows one correction, and records the final preview separately during evaluation.
 
 - [Command preview results](docs/command-preview-baseline.md) improved from 24/32 to 27/32 and 30/32 on the same development cases. `src/shell_agent/planner.py` describes guest paths. `src/shell_agent/chat.py` now includes the publication field in the response example. At `7fd711d` all four export previews matched. Both Linux pipeline requests still returned a single grep. No generated command ran.
 - Added `SECURITY.md`, `docs/security-model.md` and README navigation. `scripts/evaluate_previews.py` records the first Chat reply against `tests/command_previews.json` before filename correction. Release accuracy requires independent cases.

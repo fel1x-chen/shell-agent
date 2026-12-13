@@ -12,6 +12,54 @@ from shell_agent.state import State
 
 
 class ChatPreviewTests(unittest.TestCase):
+    def test_requested_pipeline_gets_only_one_correction(self):
+        from shell_agent.chat import ChatReply, requests_pipeline
+
+        self.assertFalse(requests_pipeline("Read pipeline.log without a pipeline"))
+        self.assertFalse(requests_pipeline("不要用管道命令"))
+        with TemporaryDirectory() as folder:
+            state = State(Path(folder))
+            for question, first, second, accepted in (
+                ("Give me a shell pipeline", "grep -F 'a|b' data", "cat data | grep -F 'a|b'", True),
+                ("用管道命令排序", "sort data | cat", "sort data || true", False),
+            ):
+                sid = state.manage("new")
+                replies = [ChatReply(command=["bash", "-c", script], explanation="Preview")
+                           for script in (first, second)]
+                with patch("shell_agent.chat.reply", side_effect=replies) as provider:
+                    result, _ = ask(state, sid, None, question, rag=False)
+                self.assertEqual(provider.call_count, 2)
+                self.assertEqual(result.command, replies[1].command if accepted else None)
+                self.assertEqual(len(state.chat_turns(sid)), 1)
+            state.db.close()
+
+    def test_guest_preview_gets_workspace_and_stops_at_host_boundary(self):
+        from shell_agent.chat import ChatReply
+        from shell_agent.tasks import run_command
+
+        with TemporaryDirectory() as folder:
+            workspace = Path(folder).resolve()
+            state = State(workspace)
+            try:
+                sid = state.manage("new")
+                reply = ChatReply(command=["reportfox", "--version"], explanation="Read tool version.",
+                                  target_scope="host")
+                with patch("shell_agent.chat.reply", return_value=reply) as provider:
+                    result, _ = ask(state, sid, None, "Check my installed reportfox version",
+                                    workspace=workspace, require_isolation=True, rag=False)
+                messages = provider.call_args.args[1]
+                self.assertIn("isolation is mandatory", messages[0]["content"])
+                self.assertEqual(json.loads(messages[1]["content"])["selected_workspace"], str(workspace))
+                self.assertIn("current-account", result.explanation)
+                run = state.start(workspace)
+                with patch("shell_agent.tasks.prepare_isolation") as prepare:
+                    code = run_command(run, result.command, self.fail, lambda _: None, self.fail,
+                                       target_scope=result.target_scope, require_isolation=True)
+                self.assertEqual(code, 2)
+                prepare.assert_not_called()
+            finally:
+                state.db.close()
+
     @patch("shell_agent.chat.os.getenv", return_value="fixture")
     @patch("shell_agent.chat.OpenAI")
     def test_proposal_is_only_displayed_and_reaches_followup(self, client, _getenv):

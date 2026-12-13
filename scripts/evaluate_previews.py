@@ -36,7 +36,9 @@ def capture(client, question):
         try:
             session = state.manage("new")
             with patch.object(chat, "reply", side_effect=record) as calls:
-                chat.ask(state, session, client, question, workspace=workspace)
+                final, _ = chat.ask(state, session, client, question, workspace=workspace)
+                if calls.call_count > 1:
+                    first["after_correction"] = final.model_dump(exclude={"title"})
         except (ValueError, OpenAIError) as error:
             first["error"] = type(error).__name__
         finally:

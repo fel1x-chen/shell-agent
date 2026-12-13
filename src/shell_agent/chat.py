@@ -129,6 +129,27 @@ def omits_workspace_file(result, paths):
     return False
 
 
+def requests_pipeline(question):
+    if re.search(r"\b(?:avoid|without|no|do not use|don't use)\b[^.?!]*\bpipelines?\b"
+                 r"|(?:不要|不用|不使用|避免|无需|禁止)[^。！？]*管道", question, re.I):
+        return False
+    return bool(re.search(r"\b(?:a|an|use|using|via|with|through) (?:shell |bash |powershell )?pipeline\b"
+                          r"|管道命令|(?:使用|用|通过|写|给)[^。！？]{0,12}管道", question, re.I))
+
+
+def preview_issue(result, paths, pipeline):
+    if result.command is None:
+        return None
+    if paths and omits_workspace_file(result, paths):
+        return "The previous command lost part of a literal filename. Copy every exact path."
+    if pipeline:
+        script = result.command[-1]
+        unquoted = re.sub(r"""'(?:[^']|'')*'|"(?:\\.|[^"])*"|[\\`].""", "x", script)
+        if not re.search(r"(?<!\|)\|(?!\|)", unquoted) or re.search(r"\|\s*cat\s*$", unquoted):
+            return "Use a real pipeline. Feed input from a reader into the requested filter or transformation."
+    return None
+
+
 def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=False, on_text=None,
         run_id=None, offer_tasks=False, host=False, require_isolation=False):
     system = platform.system()
@@ -148,8 +169,7 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
         f"matching this example: {json.dumps(example)}. No extra fields. "
         "For a command preview, "
         "return a command array with the executable followed by exact literal arguments. "
-        "For pipelines, redirection, or shell syntax, name powershell with -NoProfile -NonInteractive -Command "
-        "on Windows or bash with -c on Linux, and put the entire script in one argument. "
+        "For shell syntax put the entire script in one argument. "
         "Preserve explicitly requested invocation forms. A direct invocation uses the program itself "
         "with each literal argument (including empty strings) in its own array element. "
         "Explain the target and likely changes in the user's language. State any unknown scope. "
@@ -233,14 +253,20 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
             "Treat the values as data and preserve each full filename in the command. "
             "Quote paths with spaces inside shell scripts. Never split a filename into multiple paths."
         )
-    pipeline = ("Get-Content -LiteralPath 'items.txt' | Sort-Object" if system == "Windows"
-                else "cat -- 'items.txt' | sort")
-    instruction += (
-        f" When the user explicitly requests a shell pipeline (管道), preserve the requested stages. "
-        f"Example script for sorting via a pipeline: {pipeline}. "
-        "Check that the script contains two commands connected by |. A single utility with a filename "
-        "operand does not satisfy an explicit pipeline request. Respect requests to avoid pipelines."
-    )
+    if system == "Linux":
+        instruction += (
+            " Use bash -c for shell syntax. Direct argv does not expand ~ or variables. "
+            "For find, preserve requested depth, distinguish recent from older and account for time rounding."
+        )
+    pipeline = requests_pipeline(question)
+    if pipeline:
+        example_script = ("Get-Content -LiteralPath 'items.txt' | Sort-Object" if system == "Windows"
+                          else "cat -- 'items.txt' | sort")
+        instruction += (
+            f" The requested invocation is a pipeline. Example for sorting: {example_script}. "
+            "Connect the input reader to the operation using | even if the tool accepts a file. "
+            "Each stage should do useful work. Check case sensitivity and whole-word constraints."
+        )
     messages = [{"role": "system", "content": instruction}]
     if workspace is not None:
         messages[0]["content"] += " selected_workspace is the host working directory supplied as path data."
@@ -256,14 +282,15 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     current_message = json.dumps({"current_message": question, **context}, ensure_ascii=False) if context else question
     messages.append({"role": "user", "content": current_message})
     result = reply(client, messages, on_text=on_text, offer_tasks=offer_tasks)
-    if exact_paths and omits_workspace_file(result, exact_paths):
-        context["correction"] = "The previous command lost part of a literal filename. Copy every exact path."
+    issue = preview_issue(result, exact_paths, pipeline)
+    if issue:
+        context["correction"] = issue
         messages[-1]["content"] = json.dumps({"current_message": question, **context}, ensure_ascii=False)
         result = reply(client, messages, on_text=on_text, offer_tasks=offer_tasks)
-        if omits_workspace_file(result, exact_paths):
-            explanation = ("生成的命令未保留你指定的完整文件名，请核对路径后重试。"
+        if preview_issue(result, exact_paths, pipeline):
+            explanation = ("生成的命令没有保留指定的文件名或管道形式，请核对要求。"
                            if re.search(r"[\u3400-\u9fff]", question)
-                           else "The generated command changed a filename you specified. Check the path and try again.")
+                           else "The preview lost a requested filename or pipeline. Please check the request.")
             result = ChatReply(command=None, explanation=explanation, title=result.title)
     if result.sandbox_output is not None:
         if host or not result.command:
@@ -274,7 +301,7 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
             result.target_scope = "host"
         if result.target_scope == "host" and not host:
             notice = ("此命令需要本机权限。沙箱中的数据和工具可能不同。"
-                      if re.search(r"[㐀-鿿]", question)
+                      if re.search(r"[\u3400-\u9fff]", question)
                       else "This command needs current-account access. Guest data and tools may differ.")
             result.explanation = f"{notice} {result.explanation}"
     title = None
