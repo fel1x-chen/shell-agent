@@ -238,6 +238,7 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
         "git_status inspects the repository. git_version shows the installed Git version. listeners lists all local TCP listeners "
         "and visible process names. For listeners, export only when an export is requested. If required details "
         "are missing for a supported request, use clarify and ask one question in message. "
+        "For destructive operations with unclear targets or selection rules, clarify before proposing a command. "
         "Use the clarification answers to continue the same task. Preserve fixed completion criteria "
         "and completed steps. Answers do not authorize a different execution policy. "
         "Use log_archive for packaging regular .log files directly in the current directory "

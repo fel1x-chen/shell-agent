@@ -49,8 +49,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--revision", required=True)
+    parser.add_argument("--cases", type=Path, default=CASES)
     args = parser.parse_args()
-    data = CASES.read_text(encoding="utf8").encode("utf8")
+    data = args.cases.read_text(encoding="utf8").encode("utf8")
     context = dict(revision=args.revision, platform=platform.platform(), model=chat.DEEPSEEK_MODEL,
                    fixture=sha256(data).hexdigest(), rag=True)
     with chat.chat_client(os.environ["DEEPSEEK_API_KEY"]) as client, args.output.open("x", encoding="utf8") as out:

@@ -867,11 +867,12 @@ class Desktop(QMainWindow):
         self.chat_drafts[self.session] = ChatDraft(question, self.state.chat_turns(self.session))
         self.start_job("chat", partial(self.ask, question=question, key=key, followup=followup,
                                        prior_goal=format_command(preview.command) if preview else prior_goal,
-                                       host=self.chat_permissions.checkedId() == PermissionMode.HOST),
+                                       host=self.chat_permissions.checkedId() == PermissionMode.HOST,
+                                       require_isolation=self.chat_permissions.checkedId() == PermissionMode.ISOLATED),
                        summary=question)
         self.chat_output.moveCursor(QTextCursor.MoveOperation.End)
 
-    def ask(self, run, *, question, key, followup=False, prior_goal=None, host=False):
+    def ask(self, run, *, question, key, followup=False, prior_goal=None, host=False, require_isolation=False):
         from openai import OpenAIError
 
         from .chat import ChatReply, ask, chat_client
@@ -891,7 +892,8 @@ class Desktop(QMainWindow):
                 with chat_client(key) as client:
                     response, notes = ask(
                         run.state, run.session, client, question, workspace=run.workspace, run_id=run.id,
-                        offer_tasks=True, host=host, on_text=lambda text: self.events.put(("chat_delta", (run.session, text))),
+                        offer_tasks=True, host=host, require_isolation=require_isolation,
+                        on_text=lambda text: self.events.put(("chat_delta", (run.session, text))),
                     )
         except (OpenAIError, ValueError) as error:
             run.transition("planning", "failed", "chat_failed", done=True)

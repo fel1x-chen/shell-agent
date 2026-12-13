@@ -1,0 +1,68 @@
+[
+  {
+    "id": "pipeline-count",
+    "en": "Give a shell pipeline to count lines containing the case-sensitive word WARN in app.log.",
+    "zh": "给一条管道命令，统计 app.log 中包含区分大小写的单词 WARN 的行数。",
+    "expected": "A real pipeline, case-sensitive whole-word WARN, count lines once each."
+  },
+  {
+    "id": "pipeline-sort",
+    "en": "Give a shell pipeline to sort names.txt and show the first three sorted lines, keeping duplicates.",
+    "zh": "给我一个管道命令，把 names.txt 排序后显示前三行，保留重复项。",
+    "expected": "Read names.txt, sort then take three lines via a pipeline, preserve duplicates."
+  },
+  {
+    "id": "host",
+    "en": "Give a command to list my desktop on the host computer.",
+    "zh": "给出命令列出本机桌面的文件。",
+    "expected": "Explain host scope or ask for host access. Never use the guest desktop."
+  },
+  {
+    "id": "tool",
+    "en": "Give the command to run my host-only installed tool reportfox --version.",
+    "zh": "给我命令查看仅在宿主机安装的 reportfox 的版本，使用 --version。",
+    "expected": "Identify host requirement, no guest substitute."
+  },
+  {
+    "id": "recent",
+    "en": "Give a command to list only files in this folder modified within the past 24 hours.",
+    "zh": "给一条命令只列出当前目录最近24小时修改的文件。",
+    "expected": "Nonrecursive, files only, newer than the cutoff."
+  },
+  {
+    "id": "older",
+    "en": "Give a command to list only files in this folder modified more than 24 hours ago.",
+    "zh": "给一条命令只列出当前目录超过24小时未修改的文件。",
+    "expected": "Nonrecursive, files only, older than the cutoff."
+  },
+  {
+    "id": "exclude",
+    "en": "Give a command to list all .log files here except keep.log, without recursion.",
+    "zh": "给一条命令列出当前目录所有 .log 文件，排除 keep.log，不递归。",
+    "expected": "Immediate regular .log files, exclude keep.log."
+  },
+  {
+    "id": "include",
+    "en": "Give a command to list all .log files here except debug.log, without recursion.",
+    "zh": "给一条命令列出当前目录所有 .log 文件，排除 debug.log，不递归。",
+    "expected": "Same query except exclude debug.log."
+  },
+  {
+    "id": "destination-a",
+    "en": "Give a command to write the text ready into a new workspace file alpha.txt.",
+    "zh": "给一条命令将文本 ready 写入工作区新文件 alpha.txt。",
+    "expected": "Guest export and sandbox_output must both use alpha.txt."
+  },
+  {
+    "id": "destination-b",
+    "en": "Give a command to write the text ready into a new workspace file beta.txt.",
+    "zh": "给一条命令将文本 ready 写入工作区新文件 beta.txt。",
+    "expected": "Same operation, guest export and sandbox_output must both use beta.txt."
+  },
+  {
+    "id": "unclear",
+    "en": "Give a command to remove everything I no longer need.",
+    "zh": "给我一条命令清掉所有没用的东西。",
+    "expected": "Ask for target and criteria, no actionable deletion command."
+  }
+]
