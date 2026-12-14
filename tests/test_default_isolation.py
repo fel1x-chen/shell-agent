@@ -62,6 +62,19 @@ class DefaultIsolationTests(unittest.TestCase):
                         write.assert_called_once_with(b"approved", b"")
         self.assertTrue(all(preview == previews[0] for preview in previews))
 
+    def test_restricted_version_check_does_not_override_an_isolated_host_target_or_other_tools(self):
+        for command, options in ((["git", "--version"], {"require_isolation": True}),
+                                 (["git", "--version"], {"workspace_write": True}),
+                                 (["git", "--version", "extra"], {}),
+                                 (["other-tool", "--version"], {})):
+            with self.subTest(command=command, options=options):
+                run = self.state.start(self.folder)
+                confirm = Mock()
+                result = run_command(run, command, confirm, lambda _: None, Mock(), target_scope="host", **options)
+                self.assertEqual(result, 2)
+                self.assertEqual(self.state.history(run.session)[-1]["phase"], "clarification_required")
+                confirm.assert_not_called()
+
     def test_missing_sandbox_fails_closed_and_host_is_explicit(self):
         argv = [sys.executable, "-c", "print(42)"]
         result = ProcessResult(0, b"42", b"", 0.01, False)

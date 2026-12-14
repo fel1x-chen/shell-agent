@@ -124,6 +124,8 @@ class DesktopTests(unittest.TestCase):
                 self.assertIn("--version", ui.review_preview.toPlainText())
         ui.decline.click()
         self.wait_done()
+        self.assertEqual(ui.review_title.text(), "Review declined")
+        self.assertIn("No process started", ui.output.toPlainText())
         window = Desktop(self.folder, self.state)
         try:
             self.assertTrue(window.theme_buttons["dark"].isChecked())
@@ -179,11 +181,50 @@ class DesktopTests(unittest.TestCase):
         ui.approve.click()
         self.wait_done()
         self.assertTrue(ui.output.isVisible())
-        shown = ui.output.toPlainText()
-        self.assertIn(help_text, shown)
-        self.assertIn("UTF-8 错误输出", shown)
-        self.assertNotIn("\x00", shown)
-        self.assertIn("Exit 7", shown)
+        for theme in ("dark", "light"):
+            ui.theme_buttons[theme].click()
+            self.assertIn("exited with code 7", ui.run_failure.text())
+            self.assertIn("Check", ui.run_failure.text())
+            shown = ui.output.toPlainText()
+            self.assertIn("Standard output (stdout)\n" + help_text, shown)
+            self.assertIn("Standard error (stderr)\nUTF-8 错误输出", shown)
+            self.assertNotIn("\x00", shown)
+            self.assertIn("Exit 7", shown)
+
+    def test_denial_and_missing_isolation_explain_the_next_action(self):
+        from shell_agent.desktop import PermissionMode
+        from shell_agent.planner import TaskPlan
+        from shell_agent.sandbox import IsolationUnavailable
+
+        ui = self.ui
+        ui.tabs.setCurrentIndex(2)
+        ui.command_line.setText("git clean")
+        ui.submit_button.click()
+        self.wait_done()
+        self.assertIn("Revise", ui.run_failure.text())
+        self.assertIn("untracked files", ui.output.toPlainText())
+        self.assertFalse(ui.approve.isEnabled())
+        ui.command_permissions.button(PermissionMode.ISOLATED).click()
+        ui.command_line.setText("git --version")
+        with patch("shell_agent.tasks.sandbox_backend") as backend:
+            backend.return_value.prepare.side_effect = IsolationUnavailable("Fixture sandbox disabled.")
+            ui.submit_button.click()
+            self.wait_done()
+        self.assertIn("Check sandbox", ui.run_failure.text())
+        self.assertIn("Fixture sandbox disabled.", ui.output.toPlainText())
+        self.assertFalse(ui.approve.isEnabled())
+        self.assertEqual([e["event"] for run in self.state.history(self.original) for e in run["events"]],
+                         ["denied", "isolation_unavailable"])
+
+        ui.request.setPlainText("List the local TCP listeners.")
+        ui.task_permissions.button(PermissionMode.ISOLATED).click()
+        with patch("shell_agent.tasks.sandbox_backend"), patch(
+            "shell_agent.planner.plan_task", return_value=TaskPlan(operation="listeners")
+        ):
+            ui.task_button.click()
+            self.wait_done()
+        self.assertIn("selected isolation settings", ui.run_failure.text())
+        self.assertNotIn("Check sandbox", ui.run_failure.text())
 
     def test_four_entry_points_launch_the_same_reviewed_command(self):
         from deepseek_fixture import deepseek_http_fixture
@@ -418,6 +459,8 @@ class DesktopTests(unittest.TestCase):
             self.state.remove_desktop_run(self.original, task.id)
 
         task.transition("planning", "completed", "fixture", done=True)
+        ui.live[step.id] = "Private step output."
+        ui.live[task.id] = "Combined output."
         ui.refresh()
         self.assertTrue(ui.remove_run_button.isEnabled())
         with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No):
@@ -428,6 +471,8 @@ class DesktopTests(unittest.TestCase):
             ui.remove_run_button.click()
         self.assertEqual(ui.timeline.topLevelItemCount(), 1)
         self.assertEqual(ui.timeline.topLevelItem(0).childCount(), 0)
+        self.assertNotIn(task.id, ui.live)
+        self.assertNotIn(step.id, ui.live)
         reopened = State()
         try:
             self.assertEqual([run["id"] for run in reopened.history(self.original, include_removed=False)],
@@ -456,7 +501,8 @@ class DesktopTests(unittest.TestCase):
         ui.stepwise.setChecked(False)
         ui.task_permissions.button(PermissionMode.HOST).setChecked(True)
         from shell_agent.planner import TaskPlan
-        command = [sys.executable, "-c", "from pathlib import Path; import time; Path('ready').touch(); time.sleep(20)"]
+        command = [sys.executable, "-c", "from pathlib import Path; import time; print('before-cancel', flush=True); "
+                   "Path('ready').touch(); time.sleep(20)"]
         with patch("shell_agent.planner.plan_task", return_value=TaskPlan(operation="command", argv=command)):
             ui.task_button.click()
             self.wait_review()
@@ -465,12 +511,63 @@ class DesktopTests(unittest.TestCase):
             ui.session_list.setCurrentRow(1)
             self.assertEqual(ui.session, self.other)
             self.assertEqual(ui.timeline.topLevelItemCount(), 0)
+            self.assertEqual(ui.cancel_button.text(), "Return to run")
+            ui.cancel_button.click()
+            self.assertEqual(ui.session, self.original)
+            self.assertFalse(ui.cancelled.is_set())
+            self.assertEqual(ui.cancel_button.text(), "Cancel run")
             ui.cancel_button.click()
             self.wait_done()
         self.assertEqual(self.state.history(self.original)[-1]["phase"], "cancelled")
         self.assertEqual(self.state.history(self.other), [])
-        ui.session_list.setCurrentRow(0)
         self.assertIn("cancelled", ui.output.toPlainText())
+        self.assertIn("before-cancel", ui.output.toPlainText())
+        self.assertNotIn("before-cancel", str(self.state.history(self.original)))
+
+    def test_timeout_offscreen_keeps_step_output_and_redacted_approval_in_original_session(self):
+        from shell_agent.desktop import PermissionMode
+        from shell_agent.planner import TaskPlan
+
+        ui = self.ui
+        ui.request.setPlainText("Show a diagnostic.")
+        ui.task_permissions.button(PermissionMode.HOST).click()
+        script = ("from pathlib import Path; import sys, time; print('private-result', flush=True); "
+                  "print('private-error', file=sys.stderr, flush=True); Path('running').touch(); time.sleep(20)")
+        command = [sys.executable, "-c", script, "private-argument"]
+        with patch("shell_agent.planner.plan_task", return_value=TaskPlan(operation="command", argv=command)):
+            ui.task_button.click()
+            self.wait_review()
+            step = self.state.history(self.original)[-1]
+            ui.session_list.setCurrentRow(1)
+            self.assertFalse(ui.approve.isEnabled())
+            self.assertFalse(ui.edit_review_button.isVisible())
+            ui.approve.click()
+            self.assertEqual(self.state.history(self.original)[-1]["pending"], step["pending"])
+            ui.cancel_button.click()
+            self.assertIn("private-argument", ui.review_preview.toPlainText())
+            ui.approve.click()
+            self.until(lambda: (self.folder / "running").is_file())
+            ui.session_list.setCurrentRow(1)
+            with patch("shell_agent.execution.TIMEOUT", 0):
+                self.wait_done()
+        self.assertEqual(ui.output.toPlainText(), "")
+        self.assertEqual(self.state.history(self.other), [])
+        ui.session_list.setCurrentRow(0)
+        parent = ui.timeline.topLevelItem(0)
+        for item in (parent, parent.child(0)):
+            ui.timeline.setCurrentItem(item)
+            self.assertIn("time limit", ui.run_failure.text())
+            self.assertIn("private-result", ui.output.toPlainText())
+            self.assertIn("private-error", ui.output.toPlainText())
+        history = self.state.history(self.original)
+        self.assertEqual(history[-1]["phase"], "timed_out")
+        self.assertEqual(history[-1]["id"], step["id"])
+        events = history[-1]["events"]
+        self.assertEqual([event["event"] for event in events], [
+            "approval_requested", "launch_requested", "approval_consumed", "termination_requested", "timed_out"])
+        self.assertEqual(json.loads(events[0]["details"])["digest"], json.loads(events[1]["details"])["digest"])
+        self.assertIsNone(history[-1]["pending"])
+        self.assertNotIn("private-", "\n".join(self.state.db.iterdump()))
 
     def test_chat_history_and_generated_command_approval(self):
         ui = self.ui
@@ -746,6 +843,7 @@ class DesktopTests(unittest.TestCase):
         self.wait_review()
         self.assertEqual(seen[2:], ["git status --short", True])
         self.assertEqual(json.loads(ui.pending[1])["arguments"], ["--version"])
+        self.assertEqual(ui.timeline.currentItem().text(0), "Command · git --version")
         self.assertNotIn("--short", ui.review_preview.toPlainText())
         events = self.state.history(self.original)[-1]["events"]
         self.assertEqual([event["event"] for event in events],
@@ -753,6 +851,7 @@ class DesktopTests(unittest.TestCase):
         ui.approve.click()
         self.wait_done()
         self.assertIn("git version ", ui.output.toPlainText())
+        self.assertEqual(ui.timeline.currentItem().text(0), "Command · git --version")
         self.assertFalse(ui.edit_review_button.isVisible())
         self.assertNotIn("O'Brien", str(self.state.history(self.original)))
 
@@ -1191,6 +1290,9 @@ class DesktopTests(unittest.TestCase):
                 ui.timeline.setCurrentItem(previous)
                 self.assertFalse(ui.approve.isEnabled())
                 self.assertEqual(ui.review_context.text(), "Step 1 · git --version · Completed")
+                self.assertIn("git version ", ui.output.toPlainText())
+                self.assertIn("Exit 0", ui.output.toPlainText())
+                self.assertNotIn("print(6 * 7)", ui.output.toPlainText())
                 ui.timeline.setCurrentItem(parent_item)
                 self.assertEqual(parent_item.text(1), "Awaiting Approval")
                 self.assertEqual(ui.review_title.text(), "Waiting for step approval")

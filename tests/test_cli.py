@@ -1,4 +1,5 @@
 from contextlib import ExitStack
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 import unittest
+from unittest.mock import patch
 
 from deepseek_fixture import deepseek_http_fixture
 
@@ -64,12 +66,36 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(run["phase"], case["phase"])
                 self.assertEqual([e["event"] for e in run["events"]], case["events"])
 
+    def test_interactive_review_lists_literal_arguments_and_separates_streams(self):
+        from shell_agent.state import State
+        from shell_agent.tasks import run_command
+        from shell_agent.terminal import write
+
+        out, err = StringIO(), StringIO()
+        out.isatty = err.isatty = lambda: True
+        with patch.dict(os.environ, self.env), patch("sys.stdout", out), patch("sys.stderr", err):
+            state = State()
+            self.addCleanup(state.db.close)
+            script = "import sys; print('answer'); print('warning', file=sys.stderr)"
+            code = run_command(state.start(self.workspace), [sys.executable, "-c", script, "", "two words"],
+                               lambda _: True, print, write, host=True)
+        self.assertEqual(code, 0)
+        self.assertIn('Argument 3  ""', out.getvalue())
+        self.assertIn('Argument 4  "two words"', out.getvalue())
+        self.assertIn("Working directory", out.getvalue())
+        self.assertIn("Permissions  host", out.getvalue())
+        self.assertNotIn("executable_id", out.getvalue())
+        self.assertIn("Standard output (stdout)\nanswer", out.getvalue())
+        self.assertIn("Standard error (stderr)\nwarning", err.getvalue())
+        self.assertIn("Exit 0", out.getvalue())
+
     def test_edit_chat_preview_then_revise_the_pending_approval(self):
         requests = self.mock_planner(lambda _: {"command": ["git", "status"], "explanation": "Show status."})
         result = self.cli("chat", "--no-rag", answer=(
-            "Show Git status\n/edit git 'unclosed\n/edit git status --short\n/run\ne\ngit --version\ny\n/exit\n"))
+            "Show Git status\n/edit git 'unclosed\n/edit git status --short\n/run\ne\n\ne\ngit --version\ny\n/exit\n"))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Edit rejected", result.stdout)
+        self.assertIn("Edit cancelled", result.stdout)
         self.assertIn('"--short"', result.stdout)
         self.assertIn("git version ", result.stdout)
         self.assertEqual(len(requests), 1)
@@ -79,6 +105,20 @@ class CliTests(unittest.TestCase):
         digests = [json.loads(e["details"])["digest"] for e in events[:4] if e["details"]]
         self.assertNotEqual(digests[0], digests[1])
         self.assertEqual(digests[1], digests[2])
+
+    def test_installed_git_version_uses_restricted_review_in_chat_and_tasks(self):
+        command = ["git", "--version"]
+        replies = iter([{"command": command, "target_scope": "host", "explanation": "Read the Git version."},
+                        {"operation": "command", "target_scope": "host", "argv": command}])
+        self.mock_planner(lambda _: next(replies))
+        for mode, args, answer in (("chat", ["--no-rag"], "Check Git version\n/run\ny\n/exit\n"),
+                                   ("task", ["Check Git version"], "y\n")):
+            with self.subTest(mode=mode):
+                result = self.cli(mode, *args, answer=answer)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("current-account", result.stdout)
+                self.assertIn('"policy": "restricted"', result.stdout)
+                self.assertIn("git version ", result.stdout)
 
     def test_editing_a_generated_task_rechecks_policy_before_approval(self):
         requests = self.mock_planner(lambda _: {"operation": "command", "argv": ["git", "--version"]})

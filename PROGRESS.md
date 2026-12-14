@@ -2,9 +2,10 @@
 
 ## 2026-12-14
 
-- `src/shell_agent/{chat,terminal,command_input,__main__,tasks,state,desktop,desktop_theme}.py` and `docs/usage.md` add local command edits. An edit cancels the old review and reruns policy. Both OSes passed CLI and Qt checks for a blocked replacement, a fresh approval, copy and wrapping. The first Qt assertion missed the restricted Git options. `tests/test_{desktop,cli,command_input,planner}.py` now distinguish input from the exact launch arguments.
-
-- `tests/test_desktop.py` launches the same real Python interpreter via Commands, desktop Chat, CLI chat and direct CLI. On Windows and Linux all four reviews matched, including scope, cwd, Unicode, empty and quoted arguments. Each process reported its actual argv and directory. Only Chat used fixture model replies.
+- Milestone 4 passed. Windows 3.10.21 with a clean desktop install ran 198 tests, 196 passed and two Linux cases skipped. Debian 12 in Docker on WSL2 with Python 3.11.18 ran 198, 192 passed and six Windows cases skipped. Both used native sandbox processes. After the final prompt wording change, 35 targeted tests passed on Windows and 34 on Linux with one platform skip. Next is milestone 5.
+- `src/shell_agent/{chat,planner,tasks}.py` distinguish installed Git version checks from commands needing full host access. Live CLI initially blocked a correct preview. The prompt also overgeneralized the sandbox. English and Chinese DeepSeek Flash retests returned workspace and host labels respectively. Both ran the exact restricted version check and matched Git output. Explicit isolation still blocks host-only requests. See `tests/test_{cli,default_isolation}.py`.
+- `src/shell_agent/{desktop,desktop_theme,terminal,output}.py` show the selected step's streams, exit and next action. A fast failure could leave an old row selected. Focus now follows the run even if already finished. `tests/test_desktop.py` covers both themes, switching, timeouts and cancellation. Verified Chinese in native Windows Qt and Debian offscreen Qt with `fonts-noto-cjk`. See `README.md` and `docs/usage.md`.
+- `src/shell_agent/{__main__,chat,command_input,state,tasks,desktop}.py` allow edits before approval. Revising retires the original review and rechecks policy. `tests/test_{command_input,desktop,cli,planner}.py` checked quoting, restricted Git options and real argv across four entry points. Live Qt used two reviews and one launch after editing Git status to version. Use the Qt event loop for live tests so the worker can run.
 
 ## 2026-12-13
 

@@ -1,6 +1,7 @@
 """Run local tasks with a caller-supplied review and output interface."""
 from dataclasses import replace as replace_proposal
 from datetime import datetime, timezone
+from functools import partial
 import csv
 from hashlib import sha256
 import json
@@ -9,6 +10,7 @@ import os
 import re
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import NamedTemporaryFile
 from time import monotonic, time_ns
 from zipfile import BadZipFile
@@ -25,6 +27,7 @@ from .csv_projection import project_csv
 from .output import decode_output
 from .output_files import FileVerification, OutputFile, declared_files, missing_output_names
 from .sandbox import IsolationUnavailable, LinuxSandbox
+from .terminal import command_review
 from .workspace_files import FileRequest, SEARCH_FILES, SIZE_ENTRIES, TEXT_BYTES, explicit_size_glob, file_results, format_results, reviewed_selection, select_files, target_directory
 from .windows_sandbox import EXPORT_LIMIT, WindowsSandbox
 from .tool_help import approved_tool_arguments, binary_fingerprint, explicitly_named
@@ -35,12 +38,19 @@ SUPPORTED_TASKS = ("Built-in tasks: Git version, Git status, local TCP listeners
                    "workspace log archives, and read-only workspace file operations.")
 
 
+class ReviewPreview(str):
+    """A serialized approval request, separate from the command's output."""
+
+
 def present_review(run, operation, details, show, *, correction=None):
     if operation == "workspace_changes" and show is print:
         show(f"Workspace: {details['cwd']}\n{details['effects']}\n{format_changes(details['changes'])}")
     else:
         preview = {**details, "correction": correction} if correction else details
-        show(json.dumps(preview, indent=2, ensure_ascii=False))
+        if show is print and sys.stdout.isatty() and "executable" in preview:
+            show(command_review(preview))
+        else:
+            show(ReviewPreview(json.dumps(preview, indent=2, ensure_ascii=False)))
     return run.review(operation, details)
 
 
@@ -60,8 +70,10 @@ def prepare_isolation(run, show, *, operation=None):
             backend = replace_proposal(backend, progress=show)
         return backend
     except IsolationUnavailable as error:
-        run.transition("planning", "unsupported", "isolation_unavailable", operation, done=True)
-        show(f"Required file or network isolation is unavailable. No process started. {error}")
+        run.transition("planning", "unsupported", "isolation_unavailable", operation, done=True,
+                       details={"reason": "sandbox_preflight_failed"})
+        show(f"Required file or network isolation is unavailable. No process started. {error}\n"
+             "Check the sandbox setup and retry with the same permissions.")
         return None
 
 
@@ -87,6 +99,11 @@ def requested_host_data(request, workspace=None):
 
 HOST_SCOPE_MESSAGE = ("This request needs data from the host computer. Isolation only exposes the workspace "
                       "and guest data. Clarify the target or explicitly select current-account permissions.")
+
+
+def needs_host_permissions(target_scope, command, *, isolated):
+    # The restricted version check already reads the installed Git executable.
+    return target_scope == "host" and (isolated or command != ["git", "--version"])
 
 
 def prepare_command(run, command, show, *, host, sandbox, require_isolation, target_scope,
@@ -118,7 +135,8 @@ def prepare_command(run, command, show, *, host, sandbox, require_isolation, tar
             show("This request targets the sandbox. Select OS isolation instead of current-account permissions.")
             return 2
         require_isolation = True
-    if target_scope == "host" and (not host or sandbox is not None or require_isolation):
+    isolated = require_isolation or sandbox is not None
+    if (not host or isolated) and needs_host_permissions(target_scope, command, isolated=isolated):
         run.transition("planning", "clarification_required", "host_scope_required", op, done=True)
         show(HOST_SCOPE_MESSAGE)
         return 2
@@ -152,6 +170,8 @@ def prepare_command(run, command, show, *, host, sandbox, require_isolation, tar
             details["executable"] = Path(command[0]).name
         run.transition("planning", event, event, op, done=True, details=details)
         show(str(error))
+        if event == "denied":
+            show("No process started. Revise the command and submit it for review.")
         return 2
     if workspace_write:
         proposal = replace_proposal(proposal, policy="workspace")
@@ -163,9 +183,9 @@ def prepare_command(run, command, show, *, host, sandbox, require_isolation, tar
         run.transition("planning", "failed", "executable_changed", op, done=True)
         show("The executable changed after help was read. Start a new task to inspect it again.")
         return 2
-    if host:
+    if host and show is print:
         show("Host access: this command can read and change files and use the network as your account.")
-    elif sandbox is None:
+    elif sandbox is None and show is print:
         show("Expected effect: " + ("inspect repository status." if op == "git_status"
                                     else "display the installed Git version."))
     try:
@@ -210,7 +230,7 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         else:
             decision = confirm("Run corrected command once? [y/N] " if correction else "Run once? [y/N] ")
         if not run.decide(spec, decision):
-            show("Cancelled." if decision is None else "Declined. No process started.")
+            show("Cancelled. No process started." if decision is None else "Declined. No process started.")
             return 1
         break
     try:
@@ -283,7 +303,15 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
             "output_truncated": result.truncated or max(len(result.stdout), len(result.stderr)) > observation_limit,
         })
     write(result.stdout, result.stderr)
-    show(f"Exit {result.returncode} | {event} | {result.elapsed:.3f}s")
+    exit_text = f"Exit {result.returncode}" if result.returncode is not None else "No exit code"
+    if event == "timed_out":
+        show(f"Command timed out after {result.elapsed:.3f}s. {exit_text}. Check for partial changes before retrying.")
+    elif event == "cancelled":
+        show(f"Command cancelled after {result.elapsed:.3f}s. {exit_text}. Check for partial changes before retrying.")
+    else:
+        show(f"{exit_text} | {result.elapsed:.3f}s")
+        if result.returncode and show is print:
+            show("Check the command arguments and working directory before trying again.")
     if phase == "executed":
         show("The command exited successfully. No task result check was specified.")
     if result.truncated:
@@ -773,10 +801,13 @@ class TaskBudget:
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                  expected_report=None, expected_output=None, host=False, cancelled=None, sandbox=None,
                  rag="improved", clarify=None, api_key=None, on_file_result=None, planner_context=None,
-                 workspace_write=False, editable=False):
+                 workspace_write=False, editable=False, write_step=None):
     from openai import OpenAIError
     from pydantic import ValidationError
     from .planner import plan_task, suggest_correction
+
+    def writer_for(step):
+        return partial(write_step, step.id) if write_step is not None else write
 
     cancelled = TaskBudget(confirm, cancelled)
     confirm = cancelled.confirm
@@ -841,8 +872,11 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                 show(f"The proposal does not read the confirmed workspace path {str(clarified_scope)!r}. No step started.")
                 return 2
         scoped_read = plan is not None and plan.operation in {"files", "compare", "command"}
-        host_target = scoped_read and (plan.target_scope == "host"
-                                       or clarified_scope is None and requested_host_data(task_details, run.workspace))
+        host_target = scoped_read and (
+            needs_host_permissions(plan.target_scope, plan.argv,
+                                   isolated=sandbox is not None or plan.requires_isolation or bool(plan.sandbox_output))
+            or clarified_scope is None and requested_host_data(task_details, run.workspace)
+        )
         if plan is None or (host_target and (not host or sandbox is not None or plan.operation != "command")):
             if clarify is None or clarified_scope is not None:
                 run.transition("planning", "clarification_required", "host_scope_required", done=True)
@@ -926,7 +960,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                 run.transition("planning", "clarification_required", "tool_help_scope", done=True)
                 show("Submit the named tool as a separate task with its required result.")
                 return 2
-            return run_tool_task(run, plan.tool, request, model, confirm, show, write, host=host,
+            return run_tool_task(run, plan.tool, request, model, confirm, show, writer_for, host=host,
                                  sandbox=sandbox, cancelled=cancelled, expected_output=expected_output, rag=rag,
                                  clarify=clarify, clarifications=clarifications, api_key=api_key,
                                  output_files=rules)
@@ -965,7 +999,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=index + 1)
         show(f"Step {index + 1} | Run {step.id}")
         first_result = len(observed)
-        code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host, file_cache=file_cache,
+        code = apply_plan(step, plan, confirm, show, writer_for(step), observed=observed, host=host, file_cache=file_cache,
                           workspace_write=workspace_write, correction=correction, editable=editable,
                           cancelled=cancelled, sandbox=sandbox, on_file_result=on_file_result, user_request=task_details)
         if cancelled.expired():
@@ -1038,7 +1072,7 @@ def collect_clarification(run, question, clarify, cancelled, show):
     return {"question": question, "answer": answer}
 
 
-def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sandbox, cancelled, expected_output, rag,
+def run_tool_task(run, tool, request, model, confirm, show, writer_for, *, host, sandbox, cancelled, expected_output, rag,
                   clarify, clarifications, api_key, output_files):
     from openai import OpenAIError
     from .planner import plan_task
@@ -1069,7 +1103,7 @@ def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sand
             return cancel_planning(run, show, cancelled)
         step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=index)
         show(f"Step {index} | Read installed tool {label}")
-        code = run_command(step, [str(executable), *arguments], confirm, show, write, host=True,
+        code = run_command(step, [str(executable), *arguments], confirm, show, writer_for(step), host=True,
                            observed=observed, cancelled=cancelled, expected_binary=identity,
                            observation_limit=OUTPUT_LIMIT if label == "help" else 4096)
         if code:
@@ -1118,7 +1152,7 @@ def run_tool_task(run, tool, request, model, confirm, show, write, *, host, sand
     step = run.state.start(run.workspace, session_id=run.session, task_id=run.id, step=3)
     show("Step 3 | Review the command based on installed tool help")
     result = []
-    code = run_command(step, arguments, confirm, show, write, host=True, cancelled=cancelled,
+    code = run_command(step, arguments, confirm, show, writer_for(step), host=True, cancelled=cancelled,
                        observed=result, expected_binary=identity)
     if cancelled.expired():
         return cancel_planning(run, show, cancelled)

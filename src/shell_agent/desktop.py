@@ -23,11 +23,12 @@ from PySide6.QtWidgets import (
 
 from .command_input import CommandEdit, format_command, parse_command_line
 from .desktop_theme import STYLE, THEMES, widget_palette
-from .output import decode_output
+from .output import format_stream
 from .sandbox import IsolationUnavailable
 from .state import State
 from .workspace_changes import format_changes
-from .tasks import export_filename_valid, natural_task, prepare_isolation, report_filename_valid, run_command, sandbox_backend
+from .tasks import (ReviewPreview, export_filename_valid, natural_task, prepare_isolation,
+                    report_filename_valid, run_command, sandbox_backend)
 
 
 CREDENTIAL = ("Shell Agent V2", "DeepSeek API key")
@@ -252,7 +253,9 @@ def run_operations(run):
     operations = {}
     for event in run["events"]:
         operation = event["operation"]
-        if operation in RUN_OPERATIONS:
+        if event["event"] == "command_revised":
+            operations.pop(operation, None)
+        elif operation in RUN_OPERATIONS:
             operations[operation] = RUN_OPERATIONS[operation]
         elif operation == "command" and event["details"]:
             executable = json.loads(event["details"]).get("executable")
@@ -264,11 +267,25 @@ def run_operations(run):
 
 
 def failure_summary(run):
-    if run["phase"] != "failed" or not run["events"]:
+    if not run["events"]:
         return ""
     event = run["events"][-1]
+    if event["event"] == "isolation_unavailable":
+        if event["details"] and json.loads(event["details"]).get("reason") == "sandbox_preflight_failed":
+            return "The sandbox is unavailable. No command ran. Select Check sandbox before trying again."
+        return "The selected isolation settings cannot support this operation. Review the required access."
+    if run["phase"] == "denied":
+        return "Policy blocked the command before launch. Revise it and request a new review."
+    if run["phase"] == "unsupported" and event["event"] == "unsupported":
+        return "This operation is unavailable. Check the selected environment and tool before retrying."
+    if run["phase"] == "timed_out":
+        return "The time limit expired. Check completed steps and any partial changes before retrying."
+    if run["phase"] == "outcome_unknown":
+        return "The app closed before recording the result. Inspect the workspace before running this again."
+    if run["phase"] != "failed":
+        return ""
     if event["event"] == "exited":
-        return f'The command exited with code {event["result"]}. See the output below.'
+        return f'The command exited with code {event["result"]}. Check its output and arguments before retrying.'
     if event["event"] != "unverified_completion":
         return {
             "csv_projection_failed": "Could not select these columns. Check the source header and the details below.",
@@ -715,7 +732,7 @@ class Desktop(QMainWindow):
         self.output.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         layout.addWidget(self.output, 1)
         action = QHBoxLayout()
-        self.cancel_button = button("Cancel run", self.cancel)
+        self.cancel_button = button("Cancel run", self.cancel_or_return)
         self.decline = button("Decline", lambda: self.decide(False))
         self.approve = button("Approve once", lambda: self.decide(True), primary=True)
         action.addWidget(self.cancel_button)
@@ -750,6 +767,8 @@ class Desktop(QMainWindow):
             self.statusBar().showMessage(str(error))
             return
         self.live.pop(run["id"], None)
+        for index in range(item.childCount()):
+            self.live.pop(item.child(index).data(0, Qt.ItemDataRole.UserRole), None)
         self.file_results.pop(run["id"], None)
         self.run_summaries.pop(run["id"], None)
         self.refresh(chat=False)
@@ -860,7 +879,7 @@ class Desktop(QMainWindow):
             self.input_drafts = {context: draft for context, draft in self.input_drafts.items() if context[0] != sid}
         self.switch_session(next_session, save_previous=action != "delete")
         for run in self.state.history(sid):
-            self.live.pop(run["task_id"], None)
+            self.live.pop(run["id"], None)
             self.file_results.pop(run["task_id"], None)
             self.run_summaries.pop(run["task_id"], None)
         self.reload_sessions()
@@ -1056,17 +1075,19 @@ class Desktop(QMainWindow):
         self.refresh()
 
     def run_work(self, session, workspace, kind, work, summary, require_isolation):
-        last_message = ""
+        preview = None
 
         def show(message):
-            nonlocal last_message
-            last_message = message
-            self.events.put(("output", message + "\n"))
+            nonlocal preview
+            if isinstance(message, ReviewPreview):
+                preview = message
+            else:
+                self.events.put(("output", message + "\n"))
 
         def confirm(prompt, *, command=None):
             if self.cancelled.is_set():
                 return None
-            self.events.put(("review", (prompt.removesuffix(" [y/N] "), last_message, command)))
+            self.events.put(("review", (prompt.removesuffix(" [y/N] "), preview, command)))
             return self.answer.get()
 
         def clarify(question):
@@ -1076,8 +1097,9 @@ class Desktop(QMainWindow):
             self.events.put(("clarification", (run.id, question, response)))
             return response.get()
 
-        def write(stdout, stderr):
-            self.events.put(("output", decode_output(stdout) + decode_output(stderr) + "\n"))
+        def write_step(step_id, stdout, stderr):
+            text = format_stream("stdout", stdout) + format_stream("stderr", stderr)
+            self.events.put(("streams", (step_id, text)))
 
         def file_result(step_id, action, output):
             self.events.put(("file_result", (run.id, step_id, action, output)))
@@ -1092,8 +1114,9 @@ class Desktop(QMainWindow):
             else:
                 sandbox = prepare_isolation(run, show) if require_isolation else None
                 if not require_isolation or sandbox is not None:
-                    options = {"clarify": clarify, "on_file_result": file_result} if kind == "task" else {}
-                    work(run, confirm=confirm, show=show, write=write, sandbox=sandbox, **options)
+                    options = ({"clarify": clarify, "on_file_result": file_result, "write_step": write_step}
+                               if kind == "task" else {})
+                    work(run, confirm=confirm, show=show, write=partial(write_step, run.id), sandbox=sandbox, **options)
         finally:
             state.db.close()
             self.events.put(("done", None))
@@ -1138,6 +1161,14 @@ class Desktop(QMainWindow):
             self.render_run()
             response.put(answer)
 
+    def cancel_or_return(self):
+        if self.session != self.job_session:
+            self.switch_session(self.state.manage("use", self.job_session))
+            self.reload_sessions()
+            self.refresh(focus_run=True)
+            return
+        self.cancel()
+
     def cancel(self):
         self.cancelled.set()
         self.decide(None)
@@ -1169,13 +1200,17 @@ class Desktop(QMainWindow):
                     self.run_summaries[self.run_id] = summary
                 elif event == "output":
                     self.live[self.run_id] += value
+                elif event == "streams":
+                    step_id, text = value
+                    self.live[self.run_id] += text
+                    if step_id != self.run_id:
+                        self.live[step_id] = text
                 elif event == "file_result":
                     root_id, step_id, action, output = value
                     self.file_results.setdefault(root_id, {})[step_id] = action, json.loads(output), output
                 elif event == "review":
                     self.pending = value[:2]
                     self.review_arguments = value[2]
-                    self.live[self.run_id] = self.live[self.run_id].removesuffix(value[1] + "\n")
                     if self.cancelled.is_set():
                         self.decide(None)
                 elif event == "clarification":
@@ -1203,7 +1238,7 @@ class Desktop(QMainWindow):
         except Empty:
             pass
         if changed:
-            self.refresh(chat=changed_chat)
+            self.refresh(chat=changed_chat, focus_run=True)
             if focus_clarification and self.clarification_panel.isVisible():
                 self.clarification_answer.setFocus()
         elif changed_chat:
@@ -1213,9 +1248,9 @@ class Desktop(QMainWindow):
             if now >= self.next_phase_check:
                 self.next_phase_check = now + 0.25
                 if self.state.run_phases(self.run_id) != self.active_run_phases:
-                    self.refresh(chat=False, keep_selection=True)
+                    self.refresh(chat=False)
 
-    def refresh(self, *, chat=True, keep_selection=False):
+    def refresh(self, *, chat=True, focus_run=False):
         task_page_visible = self.draft_context in self.task_sessions
         if not task_page_visible and self.tabs.currentIndex() == self.task_tab:
             self.tabs.setCurrentIndex(0)
@@ -1267,6 +1302,8 @@ class Desktop(QMainWindow):
             title += " · " + summary
             status = (active_step_status if active_step_status and run["id"] == self.run_id
                       and run["phase"] == "planning" else run["phase"].replace("_", " ").title())
+            if run["phase"] == "approval":
+                status = "Awaiting Approval"
             if offer:
                 status = ("Ready to review" if self.chat_task_turns.get(self.session) == run["id"]
                           else "Plan offered")
@@ -1284,7 +1321,7 @@ class Desktop(QMainWindow):
                 self.timeline.addTopLevelItem(item)
         self.pending_review_item = items.get(approval_id) if self.pending is not None else None
         preferred = selected_id
-        if not keep_selection and self.worker and self.job_session == self.session:
+        if focus_run and self.job_session == self.session:
             preferred = self.run_id
         if self.pending_review_item is not None:
             preferred = approval_id
@@ -1292,7 +1329,7 @@ class Desktop(QMainWindow):
             self.timeline.setCurrentItem(items.get(preferred, self.timeline.topLevelItem(0)))
         self.timeline.expandAll()
         row_height = max(self.timeline.sizeHintForRow(0), self.timeline.fontMetrics().height() + 8)
-        history_height = self.timeline.header().sizeHint().height() + max(2, len(history)) * row_height + 16
+        history_height = self.timeline.header().sizeHint().height() + max(1, len(history)) * row_height + 16
         self.timeline.setFixedHeight(min(history_height, 165))
         self.timeline.blockSignals(False)
         session = self.session_list.currentItem()
@@ -1317,7 +1354,9 @@ class Desktop(QMainWindow):
         self.chat_actions.setVisible(has_preview)
         self.chat_actions.setEnabled(idle)
         self.review_chat_button.setEnabled(idle and has_preview)
-        self.cancel_button.setEnabled(not idle and self.job_kind != "chat" and not self.cancelled.is_set())
+        elsewhere = not idle and self.session != self.job_session
+        self.cancel_button.setText("Return to run" if elsewhere else "Cancel run")
+        self.cancel_button.setEnabled(not idle and (elsewhere or self.job_kind != "chat") and not self.cancelled.is_set())
 
     def render_chat(self):
         scroll = self.chat_output.verticalScrollBar()
@@ -1372,7 +1411,10 @@ class Desktop(QMainWindow):
         self.clarification_panel.setVisible(answering_task)
         if answering_task:
             self.clarification_question.setText(clarification[1])
-        failure = failure_summary(run) if run is not None else ""
+        outcome = run
+        if run and run["events"] and run["events"][-1]["event"] == "step_stopped" and item.childCount():
+            outcome = item.child(0).data(0, Qt.ItemDataRole.UserRole + 2)
+        failure = failure_summary(outcome) if outcome is not None else ""
         self.run_failure.setText(failure)
         self.run_failure.setVisible(bool(failure))
         self.review_context.setVisible(item is not None)
@@ -1398,19 +1440,29 @@ class Desktop(QMainWindow):
                 self.review_preview.moveCursor(QTextCursor.MoveOperation.Start)
                 self.rendered_review = preview
         else:
+            title = "Review & output"
             if answering_task:
-                self.review_title.setText("Clarification needed")
-            else:
-                self.review_title.setText("Waiting for step approval" if reviewing_task else "Review & output")
+                title = "Clarification needed"
+            elif reviewing_task:
+                title = "Waiting for step approval"
+            elif outcome:
+                title = {
+                    "cancelled": "Run cancelled", "cancelling": "Stopping the command…",
+                    "denied": "Command blocked", "declined": "Review declined",
+                    "unsupported": "Operation unavailable", "timed_out": "Time limit reached",
+                    "outcome_unknown": "Result unknown", "failed": "What went wrong",
+                }.get(outcome["phase"], title)
+            self.review_title.setText(title)
             self.rendered_review = None
         self.approve.setEnabled(eligible)
         self.decline.setEnabled(eligible)
         message = ""
         if run is not None:
-            if run["id"] == run["task_id"]:
-                message = self.live.get(run["id"], "")
-
+            message = self.live.get(run["id"], "")
             last_event = run["events"][-1] if run["events"] else None
+            if (run["id"] != run["task_id"] and last_event
+                    and last_event["event"] in {"exited", "timed_out", "cancelled"} and last_event["result"] is not None):
+                message += f'Exit {last_event["result"]}'
             if (last_event and last_event["event"] == "unsupported" and last_event["details"]
                     and json.loads(last_event["details"]).get("reason") == "outside_restricted_scope"):
                 self.review_title.setText("Command blocked")
@@ -1422,12 +1474,14 @@ class Desktop(QMainWindow):
                     message = result[2]
             if not message:
                 message = "\n".join(
-                    f'{event["time"]}  {event["event"].replace("_", " ")}' for event in run["events"]
+                    f'{event["time"]}  ' + (f'Exit {event["result"]}' if event["event"] == "exited"
+                                           else event["event"].replace("_", " ")) for event in run["events"]
                 )
             if run.get("changes"):
                 message += "\n\n" + "\n".join(
                     f"{item['status']} · {item['action']} {item['path']}" for item in run["changes"]
                 )
+        message = message.removesuffix("\n")
         if self.output.toPlainText() != message:
             self.output.setPlainText(message)
             self.output.moveCursor(QTextCursor.MoveOperation.End)

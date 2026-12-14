@@ -26,9 +26,9 @@ DEEPSEEK_MODEL = "deepseek-flash"
 def sandbox_output_instructions(workspace_write=False):
     backend = WindowsSandbox if os.name == "nt" else LinuxSandbox
     if workspace_write:
-        return (f" The command runs in a private writable project copy at {backend.guest_workspace}. "
+        return (f" Isolated commands run in a private writable project copy at {backend.guest_workspace}. "
                 "Use relative paths for workspace files and directories, including new outputs. "
-                "Keep sandbox_output null. No network or host tools. The user reviews changes before "
+                "Keep sandbox_output null. The copy has no network or host tools. The user reviews changes before "
                 "applying them and separately confirms deletions. Metadata-only changes are not applied.")
     export_path = backend.guest_export / "report.txt"
     return (f" Isolated commands start in the read-only guest workspace {backend.guest_workspace}. "
@@ -361,7 +361,9 @@ def plan_task(request: str, model: str | None, *, previous=None, session=None, o
                 " General commands in default mode run in the Linux sandbox. Use programs under /usr "
                 "and relative paths for the private workspace mounted at /workspace."
             )
-        instruction += " Isolated commands have private temporary storage and no network."
+        instruction += (" Isolated commands have private temporary storage and no network. "
+                        "Restricted Git status and git --version run locally after approval. "
+                        "Use target_scope workspace for these checks.")
     else:
         instruction += (" The user selected current-account permissions. Implement general file transformations "
                         "with an approved platform command, even when no built-in matches. Use PowerShell on Windows "

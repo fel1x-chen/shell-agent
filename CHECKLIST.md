@@ -2,7 +2,7 @@
 
 ## Current priority
 
-**Milestone 4.** Make approval and command outcomes clear. Verify that switching sessions, cancelling and timing out retain the correct history.
+**Milestone 5.** Freeze and label an unseen command set before running the release evaluation. Keep policy-only fixtures independent of model replies.
 
 Work through the six milestones in order. Link passing evidence before checking an item. The [user guide](docs/usage.md) covers shipped behavior. The [architecture](docs/project-overview.md) defines scope and deferred features.
 
@@ -44,8 +44,9 @@ Work through the six milestones in order. Link passing evidence before checking 
 
 - [x] Compare the same command through desktop Chat, Commands, CLI chat and direct execution. Verify identical arguments, interpreter, scope and working directory at review and launch. [Four entry points and process observations](tests/test_desktop.py)
 - [x] Let users revise a generated command before approval. Rerun policy checks after editing. Preserve quoting when copying or wrapping long commands. [CLI checks](tests/test_cli.py) · [Editor and copy](tests/test_desktop.py) · [Argument round trips](tests/test_command_input.py)
-- [ ] Show pending approval, denial, missing isolation, exit status, stdout, stderr and the next available action in plain language. Check both desktop themes and Chinese output.
-- [ ] Verify that session switching, timeouts and cancellation preserve the original run's approvals, output and redacted audit events.
+- [x] Show pending approval, denial, missing isolation, exit status, stdout, stderr and the next available action in plain language. Check both desktop themes and Chinese output. [CLI review and streams](tests/test_cli.py) · [Qt outcomes and themes](tests/test_desktop.py)
+- [x] Verify that session switching, timeouts and cancellation preserve the original run's approvals, output and redacted audit events. [Desktop process tests](tests/test_desktop.py) · [Approval and cancellation](tests/test_state.py) · [Redaction](tests/test_audit.py)
+- [x] Verify that a host label on a supported local Git version check does not force account-wide access. Keep explicit isolation and other host-only requests intact. [Real CLI with fixed model replies](tests/test_cli.py) · [Isolation and scope controls](tests/test_default_isolation.py)
 
 ## 5. Command and security evaluation
 

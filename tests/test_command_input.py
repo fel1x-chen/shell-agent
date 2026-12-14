@@ -38,6 +38,6 @@ class CommandInputTests(unittest.TestCase):
                          ["bash", "-c", "printf x | cat"])
 
     def test_bad_syntax_stops_before_review(self):
-        for line in ("", "tool 'unclosed", "git status | cat", "tool > output", "tool\x00arg"):
+        for line in ("", "' ' arg", "tool 'unclosed", "git status | cat", "tool > output", "tool\x00arg"):
             with self.subTest(line=line), self.assertRaises(ValueError):
                 parse_command_line(line)

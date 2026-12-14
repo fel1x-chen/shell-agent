@@ -71,6 +71,6 @@ def parse_command_line(text: str, *, windows: bool = os.name == "nt") -> list[st
         raise ValueError("Close the quoted argument before review.")
     if started:
         arguments.append("".join(token))
-    if not arguments or not arguments[0]:
+    if not arguments or not arguments[0].strip():
         raise ValueError("Enter an executable and any arguments.")
     return arguments

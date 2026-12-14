@@ -8,7 +8,7 @@
 
 In a Git repository, ask **“Give me a command to show changed files in short format.”**
 
-Shell Agent can propose `git status --short` and explain the output. In desktop Chat, select **Review latest command**. In `shell-agent chat`, type `/run`. Check the executable, arguments, working directory and permissions, then approve once or decline.
+Shell Agent can propose `git status --short` and explain the output. Select **Review latest command** in desktop Chat or type `/run` in CLI chat. Check the executable, arguments, working directory and permissions. Choose **Edit** or type `e` to revise the command and review it again before approving.
 
 Already know the command? Enter `git status --short` in **Commands** or run `shell-agent run git status --short` in a terminal. Direct input skips DeepSeek and goes through the same local review.
 
@@ -42,6 +42,6 @@ A failed task command can receive [one proposed correction](docs/usage.md#correc
 
 ## Release status
 
-Workspace change review and command correction are available from source. The December 12 bundles predate these changes. All 33 valid fixed proposals reached review and all 16 negative controls passed on that candidate. The two desktop holdouts each scored **0/12** on first submission in default mode. [Generation baseline](docs/command-preview-baseline.md) · [Release results and raw records](docs/release-dec12.md)
+Workspace change review, command editing and error correction are available from source. The December 12 bundles predate these changes. All 33 valid fixed proposals reached review and all 16 negative controls passed on that candidate. The two desktop holdouts each scored **0/12** on first submission in default mode. [Generation baseline](docs/command-preview-baseline.md) · [Release results and raw records](docs/release-dec12.md)
 
 To try the desktop bundle, extract the entire archive and launch `ShellAgent` from its folder. The Windows candidate is unsigned. Enforced Smart App Control blocked it on a clean Windows 11 guest. [Installation and platform requirements](docs/usage.md#desktop) · [Five-minute acceptance walkthrough](docs/usage.md#five-minute-desktop-acceptance)
