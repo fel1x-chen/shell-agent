@@ -11,12 +11,12 @@ from openai import OpenAI, OpenAIError
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_core import from_json
 
-from .command_input import format_command
+from .command_input import format_command, parse_command_line
 from .output_files import OutputFile, declared_files
 from .planner import DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, sandbox_output_instructions
 from .retrieval import add_references, retrieve, semantic_index
 from .tasks import requested_host_data, run_command, sandbox_backend
-from .terminal import confirm, write
+from .terminal import confirm, edit_command, write
 
 
 class ChatReply(BaseModel):
@@ -366,7 +366,7 @@ def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False, 
         semantic_index()
     run = state.start(Path.cwd(), kind="chat")
     pending_command = None
-    print(f"Session {run.session} | /run reviews the latest preview | /exit finishes.", flush=True)
+    print(f"Session {run.session} | /edit revises the preview | /run reviews it | /exit finishes.", flush=True)
     try:
         with chat_client(key) as client:
             while True:
@@ -378,6 +378,25 @@ def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False, 
                 if question == "/model":
                     print(f"Configured model: {DEEPSEEK_MODEL} (DeepSeek)", flush=True)
                     continue
+                if question == "/edit" or question.startswith("/edit "):
+                    if pending_command is None:
+                        print("No pending command preview.")
+                        continue
+                    try:
+                        if question == "/edit":
+                            edit = edit_command(pending_command.command)
+                            if edit is None:
+                                print("Edit cancelled. The previous preview is unchanged.")
+                                continue
+                            command = edit.argv
+                        else:
+                            command = parse_command_line(question[len("/edit "):])
+                    except ValueError as error:
+                        print(f"Edit rejected. The previous preview is unchanged. {error}")
+                        continue
+                    pending_command = pending_command.model_copy(update={"command": command})
+                    print(f"Revised preview. Use /run to review.\n{format_command(command)}")
+                    continue
                 if question == "/run":
                     if pending_command is None:
                         print("No pending command preview.")
@@ -386,7 +405,7 @@ def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False, 
                     proposal, pending_command = pending_command, None
                     run_command(step, proposal.command, confirm, print, write, host=host,
                                 require_isolation=require_isolation, target_scope=proposal.target_scope,
-                                export_name=proposal.sandbox_output, workspace_write=workspace_write)
+                                export_name=proposal.sandbox_output, workspace_write=workspace_write, editable=True)
                     continue
                 pending_command = None
                 try:

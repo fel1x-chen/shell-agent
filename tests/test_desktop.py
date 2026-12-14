@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -183,6 +184,69 @@ class DesktopTests(unittest.TestCase):
         self.assertIn("UTF-8 错误输出", shown)
         self.assertNotIn("\x00", shown)
         self.assertIn("Exit 7", shown)
+
+    def test_four_entry_points_launch_the_same_reviewed_command(self):
+        from deepseek_fixture import deepseek_http_fixture
+        from shell_agent.command_input import format_command
+        from shell_agent.desktop import PermissionMode, QFileDialog
+
+        ui = self.ui
+        project = self.folder / "workspace 中文"
+        project.mkdir()
+        with patch.object(QFileDialog, "getExistingDirectory", return_value=str(project)):
+            ui.change_workspace_button.click()
+        script = ("import json, os, sys; print('RECEIVED', json.dumps("
+                  "[sys.executable, sys.orig_argv[1:], os.getcwd()]))")
+        argv = [sys.executable, "-c", script, "a b", "", "O'Brien", '"quoted"', "中文", "a|b", "trailing\\"]
+        reply = {"command": argv, "explanation": "Show the literal arguments."}
+        reviews = []
+
+        def verify(spec, output):
+            actual = next(line.split("RECEIVED ", 1)[1] for line in output.splitlines()
+                          if "RECEIVED [" in line)
+            program, arguments, cwd = json.loads(actual)
+            self.assertTrue(os.path.samefile(program, spec["executable"]))
+            self.assertEqual(arguments, spec["arguments"])
+            self.assertEqual(arguments, argv[1:])
+            self.assertEqual(cwd, spec["cwd"])
+            self.assertEqual(cwd, str(project))
+            self.assertEqual(spec["policy"], "host")
+            reviews.append(spec)
+
+        for generated in (False, True):
+            with self.subTest(source="desktop", generated=generated):
+                if generated:
+                    ui.tabs.setCurrentIndex(0)
+                    ui.chat_permissions.button(PermissionMode.HOST).click()
+                    with patch("shell_agent.chat.OpenAI") as client:
+                        create = client.return_value.__enter__.return_value.chat.completions.create
+                        create.return_value = nullcontext([chat_chunk(json.dumps(reply)), chat_chunk(finish_reason="stop")])
+                        ui.question.setText("Give a command to report literal arguments.")
+                        ui.send_button.click()
+                        self.wait_done()
+                    ui.review_chat_button.click()
+                else:
+                    ui.tabs.setCurrentIndex(2)
+                    ui.command_permissions.button(PermissionMode.HOST).click()
+                    ui.command_line.setText(format_command(argv))
+                    ui.submit_button.click()
+                self.wait_review()
+                spec = json.loads(ui.pending[1])
+                ui.approve.click()
+                self.wait_done()
+                verify(spec, ui.output.toPlainText())
+
+        with deepseek_http_fixture(lambda _: reply) as (provider, calls):
+            for mode, args, answer in (("run", argv, "y\n"), ("chat", ["--no-rag"], "Show arguments\n/run\ny\n/exit\n")):
+                with self.subTest(source=mode):
+                    result = subprocess.run([sys.executable, "-X", "utf8", "-m", "shell_agent", mode, "--host", *args],
+                                            input=answer, cwd=project, text=True, encoding="utf8", capture_output=True,
+                                            env={**os.environ, **provider, "PYTHONIOENCODING": "utf8"}, timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    spec, _ = json.JSONDecoder().raw_decode(result.stdout[result.stdout.index("{\n"):])
+                    verify(spec, result.stdout)
+            self.assertEqual(len(calls), 1)
+        self.assertEqual(reviews, [reviews[0]] * 4)
 
     def test_execution_permissions_are_exclusive_and_stepwise_is_independent(self):
         from shell_agent.desktop import PermissionMode
@@ -644,6 +708,53 @@ class DesktopTests(unittest.TestCase):
         cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
         self.assertEqual(cursor.selectedText(), command)
         self.assertEqual(ui.chat_previews[self.original].command, arguments)
+        with patch("shell_agent.desktop.QApplication.clipboard") as clipboard:
+            ui.copy_chat_button.click()
+            clipboard.return_value.setText.assert_called_once_with(command)
+
+    def test_edit_preview_and_pending_command_require_a_new_review(self):
+        from shell_agent.chat import ChatReply
+        from shell_agent.command_input import format_command
+        from shell_agent.desktop import QTimer
+
+        ui = self.ui
+        original = ["tool", "a\u00a0b", "c d", "O'Brien", "", "中文", "line 1\nline 2"]
+        ui.chat_previews[self.original] = ChatReply(command=original, explanation="Preview only.")
+        ui.update_controls()
+        seen = []
+
+        def edit(replacement):
+            dialog = self.app.activeModalWidget()
+            seen.append(dialog.editor.document().toRawText().replace("\u2029", "\n"))
+            dialog.editor.setPlainText("git 'unclosed")
+            dialog.review.click()
+            seen.append(dialog.error.isVisible())
+            dialog.editor.setPlainText(replacement)
+            dialog.review.click()
+
+        QTimer.singleShot(0, lambda: edit("git status --short"))
+        ui.edit_chat_button.click()
+        self.wait_review()
+        self.assertEqual(seen, [format_command(original), True])
+        self.assertEqual(ui.review_arguments, ["git", "status", "--short"])
+        self.assertEqual(json.loads(ui.pending[1])["arguments"],
+                         ["--no-optional-locks", "-c", "core.fsmonitor=false",
+                          "status", "--ignore-submodules=all", "--short"])
+        self.assertTrue(ui.edit_review_button.isVisible())
+        QTimer.singleShot(0, lambda: edit("git --version"))
+        ui.edit_review_button.click()
+        self.wait_review()
+        self.assertEqual(seen[2:], ["git status --short", True])
+        self.assertEqual(json.loads(ui.pending[1])["arguments"], ["--version"])
+        self.assertNotIn("--short", ui.review_preview.toPlainText())
+        events = self.state.history(self.original)[-1]["events"]
+        self.assertEqual([event["event"] for event in events],
+                         ["approval_requested", "command_revised", "approval_requested"])
+        ui.approve.click()
+        self.wait_done()
+        self.assertIn("git version ", ui.output.toPlainText())
+        self.assertFalse(ui.edit_review_button.isVisible())
+        self.assertNotIn("O'Brien", str(self.state.history(self.original)))
 
     def test_unsupported_chat_preview_explains_why_it_stopped(self):
         from shell_agent.chat import ChatReply

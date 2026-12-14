@@ -21,7 +21,7 @@ class PlannerTests(unittest.TestCase):
     def test_generated_commands_share_direct_review(self):
         with TemporaryDirectory() as folder:
             for argv, answer, code, marker in (
-                (["git", "status", "--short"], "n\n", 1, "Cancelled."),
+                (["git", "status", "--short"], "n\n", 1, "Declined. No process started."),
                 (["git", "--version"], "y\n", 0, "git version "),
             ):
                 def reply(request):

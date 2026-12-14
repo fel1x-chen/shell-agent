@@ -1,8 +1,14 @@
-"""Split a desktop command line into literal arguments without a shell."""
+"""Round-trip literal arguments in desktop and CLI command editors."""
 
+from dataclasses import dataclass
 import os
 import re
 import shlex
+
+
+@dataclass(frozen=True)
+class CommandEdit:
+    argv: list[str]
 
 
 def format_command(arguments, *, windows=os.name == "nt"):
@@ -13,8 +19,8 @@ def format_command(arguments, *, windows=os.name == "nt"):
 
 
 def parse_command_line(text: str, *, windows: bool = os.name == "nt") -> list[str]:
-    if any(char in text for char in "\x00\r\n"):
-        raise ValueError("Enter a single command line.")
+    if "\x00" in text:
+        raise ValueError("A command cannot contain a null character.")
 
     arguments = []
     token = []
@@ -25,10 +31,14 @@ def parse_command_line(text: str, *, windows: bool = os.name == "nt") -> list[st
     while index < len(text):
         char = text[index]
         index += 1
+        if quote is None and char in "\r\n":
+            raise ValueError("Keep line breaks inside a quoted script or argument.")
         if char == escape and quote != "'":
             if index == len(text):
                 raise ValueError("Finish the escape at the end of the command.")
             following = text[index]
+            if quote is None and following in "\r\n":
+                raise ValueError("Keep line breaks inside a quoted script or argument.")
             if windows or quote is None or following in {'"', "\\", "$", "`"}:
                 token.append(following)
                 index += 1

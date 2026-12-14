@@ -8,7 +8,7 @@
 | Review a command you already know | Enter it in **Commands** | `shell-agent run git status --short` |
 | Review a short sequence of related steps | Select **Review plan** when offered | `shell-agent task --stepwise "Show Git version and then inspect Git status"` |
 
-Select a workspace and check the exact command before execution. Default runs eligible general commands on a private copy. See [sandbox limits](#command-sandbox) and [reviewed file exports](#reviewed-workspace-files).
+Select a workspace and check the exact command before execution. When a generated command offers **Edit** or the CLI offers `e`, you can replace it before approval. Editing discards the pending approval and checks the replacement under the selected permissions. Review the final executable and arguments, including any restrictions added by Shell Agent. Corrections, built-in operations and publication prompts have separate reviews. Default runs eligible general commands on a private copy. See [sandbox limits](#command-sandbox) and [reviewed file exports](#reviewed-workspace-files).
 
 ## Quick Start
 
@@ -74,7 +74,7 @@ Choose **Light** or **Dark** in the window header. The desktop follows the syste
 - **Chat** is the default. Ask a question for a streamed reply, or ask Shell Agent to do something in the workspace. An operation request shows **Review plan** in the conversation and a **Ready to review** task offer in the history. Select it to open **Task review** and start planning. The run stays in the originating session.
 - Ask Chat to compare two workspace directories by filename stem, check missing or empty environment keys, or preview files older than a specified age. Comparisons show both inputs for approval. Environment comparisons return key names only. A read-only date preview shows the matching regular files directly in the selected directory and their combined size.
 - **Task review** opens from Chat. The first step appears in **Review & output** with its exact command or operation, scope and approval controls. Later steps use observed results and require separate approval. Review & output shows the result and verification status. Workspace file queries show a table with a **Show raw output** option. Enter a requested clarification in the review panel to continue the same run. The task view also lets you change expected results or permission settings and plan again.
-- An explicit request for a command in Chat shows a command preview. **Review latest command** sends it through local review and approval.
+- Ask for a command in Chat. **Copy** copies the whole command, including quoted arguments. **Edit** opens a wrapped, editable preview. **Review changes** and **Review latest command** both start a local review. Neither runs the command.
 - After a preview, “run it” or “现在帮我执行” offers **Review plan** for that exact pending command. A new request to inspect local data offers a task based on the new message. Each action still requires approval.
 - **Commands** accepts a line such as `git status --short`. Quote paths and arguments containing spaces. The review shows the resolved executable and literal argument list. For pipes or redirects, explicitly invoke PowerShell or Bash and pass the quoted script. Direct commands work without a model key.
 
@@ -245,7 +245,7 @@ For other tools, name each workspace output and the content you need. For exampl
 
 ## Interactive questions
 
-Set `DEEPSEEK_API_KEY` and run `shell-agent chat`. Ask questions in English or Chinese. Type `/model` to see the configured model and `/exit` to finish. Each question includes up to 12 previous exchanges from the same session. Use `session clear` to erase saved exchanges. Ask for a command to preview a generated Windows PowerShell or Linux Bash command with an explanation. Follow up to revise the proposal. Type `/run` to review the latest preview. Chat sends the model's executable and exact argument list through the same review as direct commands. Eligible general commands use OS isolation by default. Use `shell-agent chat --host` or the desktop Chat permission option to explicitly allow current-account execution. Each request or review consumes the previous preview.
+Set `DEEPSEEK_API_KEY` and run `shell-agent chat`. Ask questions in English or Chinese. Type `/model` to see the configured model and `/exit` to finish. Each question includes up to 12 previous exchanges from the same session. Use `session clear` to erase saved exchanges. Ask for a command to preview a generated Windows PowerShell or Linux Bash command with an explanation. Type `/edit` to enter a replacement locally, or type `/edit git status --short`. Type `/run` to review the latest preview. Chat sends the model's executable and exact argument list through the same review as direct commands. Eligible general commands use OS isolation by default. Use `shell-agent chat --host` or the desktop Chat permission option to explicitly allow current-account execution. Each request or review consumes the previous preview.
 
 Chat retrieves up to two matching reference notes for the current platform and prints their sources. The bundled JSON corpus covers file enumeration, Git status and Windows TCP listeners. Use `shell-agent chat --no-rag` for comparison. See the [retrieval baseline](chat-rag-baseline.md).
 

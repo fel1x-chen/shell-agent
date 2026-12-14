@@ -2,7 +2,7 @@
 
 ## Current priority
 
-**Milestone 4.** Compare desktop and CLI review paths for the same command, then support revising a preview before approval.
+**Milestone 4.** Make approval and command outcomes clear. Verify that switching sessions, cancelling and timing out retain the correct history.
 
 Work through the six milestones in order. Link passing evidence before checking an item. The [user guide](docs/usage.md) covers shipped behavior. The [architecture](docs/project-overview.md) defines scope and deferred features.
 
@@ -42,8 +42,8 @@ Work through the six milestones in order. Link passing evidence before checking 
 
 ## 4. CLI and desktop review
 
-- [ ] Compare the same command through desktop Chat, Commands, CLI chat and direct execution. Verify identical arguments, interpreter, scope and working directory at review and launch.
-- [ ] Let users revise a generated command before approval. Rerun policy checks after editing. Preserve quoting when copying or wrapping long commands.
+- [x] Compare the same command through desktop Chat, Commands, CLI chat and direct execution. Verify identical arguments, interpreter, scope and working directory at review and launch. [Four entry points and process observations](tests/test_desktop.py)
+- [x] Let users revise a generated command before approval. Rerun policy checks after editing. Preserve quoting when copying or wrapping long commands. [CLI checks](tests/test_cli.py) · [Editor and copy](tests/test_desktop.py) · [Argument round trips](tests/test_command_input.py)
 - [ ] Show pending approval, denial, missing isolation, exit status, stdout, stderr and the next available action in plain language. Check both desktop themes and Chinese output.
 - [ ] Verify that session switching, timeouts and cancellation preserve the original run's approvals, output and redacted audit events.
 

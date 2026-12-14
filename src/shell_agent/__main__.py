@@ -113,7 +113,7 @@ def main():
             return natural_task(run, args.request, args.model, confirm, print, write,
                                 stepwise=args.stepwise, expected_report=args.expect_report,
                                 expected_output=args.expect_output, host=args.host, sandbox=sandbox, clarify=clarify,
-                                workspace_write=args.workspace)
+                                workspace_write=args.workspace, editable=True)
         return run_command(run, args.command, confirm, print, write, host=args.host,
                            require_isolation=args.require_isolation, export_name=args.sandbox_output,
                            workspace_write=args.workspace)

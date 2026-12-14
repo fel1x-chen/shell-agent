@@ -64,6 +64,31 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(run["phase"], case["phase"])
                 self.assertEqual([e["event"] for e in run["events"]], case["events"])
 
+    def test_edit_chat_preview_then_revise_the_pending_approval(self):
+        requests = self.mock_planner(lambda _: {"command": ["git", "status"], "explanation": "Show status."})
+        result = self.cli("chat", "--no-rag", answer=(
+            "Show Git status\n/edit git 'unclosed\n/edit git status --short\n/run\ne\ngit --version\ny\n/exit\n"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Edit rejected", result.stdout)
+        self.assertIn('"--short"', result.stdout)
+        self.assertIn("git version ", result.stdout)
+        self.assertEqual(len(requests), 1)
+        events = self.history()[-1]["events"]
+        self.assertEqual([e["event"] for e in events][:5], [
+            "approval_requested", "command_revised", "approval_requested", "launch_requested", "approval_consumed"])
+        digests = [json.loads(e["details"])["digest"] for e in events[:4] if e["details"]]
+        self.assertNotEqual(digests[0], digests[1])
+        self.assertEqual(digests[1], digests[2])
+
+    def test_editing_a_generated_task_rechecks_policy_before_approval(self):
+        requests = self.mock_planner(lambda _: {"operation": "command", "argv": ["git", "--version"]})
+        result = self.cli("task", "Show Git version", answer="e\ngit clean\ny\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Denied", result.stdout, result.stderr)
+        self.assertEqual(len(requests), 1)
+        events = self.history()[-1]["events"]
+        self.assertEqual([e["event"] for e in events], ["approval_requested", "command_revised", "denied"])
+
     def test_successful_wrong_operation_is_only_executed(self):
         self.mock_planner(lambda _: {"operation": "git_version", "criteria": {"operations": ["git_version"],
                                                                                "report": None}})

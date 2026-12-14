@@ -16,12 +16,12 @@ from time import monotonic
 from PySide6.QtCore import QSettings, QSignalBlocker, QTimer, Qt
 from PySide6.QtGui import QFontDatabase, QIcon, QTextCursor, QTextOption
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
+    QApplication, QButtonGroup, QCheckBox, QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
     QRadioButton, QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from .command_input import format_command, parse_command_line
+from .command_input import CommandEdit, format_command, parse_command_line
 from .desktop_theme import STYLE, THEMES, widget_palette
 from .output import decode_output
 from .sandbox import IsolationUnavailable
@@ -66,6 +66,41 @@ def page(notebook, title):
     layout.setSpacing(10)
     notebook.addTab(widget, title)
     return layout
+
+
+class CommandEditor(QDialog):
+    def __init__(self, parent, command):
+        super().__init__(parent)
+        self.setWindowTitle("Edit command")
+        self.resize(650, 340)
+        layout = QVBoxLayout(self)
+        layout.addWidget(label("Edit the command", "heading"))
+        layout.addWidget(label("Keep arguments with spaces in quotes. Changes require a new review.", "muted"))
+        self.editor = QPlainTextEdit(format_command(command))
+        self.editor.setAccessibleName("Command to review")
+        self.editor.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.editor.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        self.editor.setTabChangesFocus(True)
+        layout.addWidget(self.editor)
+        self.error = label("", "runFailure")
+        self.error.hide()
+        layout.addWidget(self.error)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        actions.addWidget(button("Cancel", self.reject))
+        self.review = button("Review changes", self.submit, primary=True)
+        actions.addWidget(self.review)
+        layout.addLayout(actions)
+
+    def submit(self):
+        try:
+            text = self.editor.document().toRawText().replace("\u2029", "\n")
+            self.edit = CommandEdit(parse_command_line(text))
+        except ValueError as error:
+            self.error.setText(str(error))
+            self.error.show()
+            return
+        self.accept()
 
 
 class PermissionMode(IntEnum):
@@ -282,6 +317,7 @@ class Desktop(QMainWindow):
         self.next_phase_check = 0.0
         self.isolation_probe = 0
         self.pending = None
+        self.review_arguments = None
         self.pending_review_item = None
         self.pending_clarification = None
         self.live = {}
@@ -516,9 +552,18 @@ class Desktop(QMainWindow):
         controls.addWidget(self.question, 1)
         controls.addWidget(self.send_button)
         layout.addLayout(controls)
-        self.review_chat_button = button("Review latest command", self.review_chat)
         self.chat_permissions = permission_choices(layout)
-        layout.addWidget(self.review_chat_button, alignment=Qt.AlignmentFlag.AlignRight)
+        self.chat_actions = QWidget()
+        actions = QHBoxLayout(self.chat_actions)
+        actions.setContentsMargins(0, 0, 0, 0)
+        self.copy_chat_button = button("Copy", self.copy_preview)
+        self.edit_chat_button = button("Edit", self.edit_preview)
+        self.review_chat_button = button("Review latest command", self.review_chat)
+        actions.addWidget(self.copy_chat_button)
+        actions.addWidget(self.edit_chat_button)
+        actions.addStretch()
+        actions.addWidget(self.review_chat_button)
+        layout.addWidget(self.chat_actions)
 
     def build_task(self):
         layout = page(self.tabs, "Task review")
@@ -610,8 +655,12 @@ class Desktop(QMainWindow):
         self.timeline.currentItemChanged.connect(self.render_run)
         layout.addWidget(self.timeline)
 
+        review_header = QHBoxLayout()
         self.review_title = label("Review & output", "heading")
-        layout.addWidget(self.review_title)
+        review_header.addWidget(self.review_title, 1)
+        self.edit_review_button = button("Edit", self.edit_review)
+        review_header.addWidget(self.edit_review_button)
+        layout.addLayout(review_header)
         self.review_context = label("", "muted")
         self.review_context.setTextFormat(Qt.TextFormat.PlainText)
         self.review_context.setWordWrap(True)
@@ -645,6 +694,7 @@ class Desktop(QMainWindow):
         self.review_permissions.hide()
         layout.addWidget(self.review_permissions)
         self.review_preview = QTextBrowser()
+        self.review_preview.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
         self.review_preview.setOpenLinks(False)
         self.review_preview.hide()
         layout.addWidget(self.review_preview, 1)
@@ -837,7 +887,7 @@ class Desktop(QMainWindow):
         def work(run, confirm, show, write, sandbox):
             return run_command(run, argv, confirm, show, write, host=host, cancelled=self.cancelled.is_set,
                                sandbox=sandbox, require_isolation=require_isolation, target_scope=target_scope,
-                               export_name=export_name, workspace_write=workspace_write)
+                               export_name=export_name, workspace_write=workspace_write, editable=kind == "preview")
 
         self.start_job(kind, work, summary=Path(argv[0]).name)
 
@@ -861,7 +911,7 @@ class Desktop(QMainWindow):
         mode = self.task_permissions.checkedId()
         options = dict(api_key=key, stepwise=stepwise, expected_output=output, expected_report=report,
                        planner_context=planner_context, workspace_write=mode == PermissionMode.WORKSPACE,
-                       host=mode == PermissionMode.HOST, cancelled=self.cancelled.is_set)
+                       host=mode == PermissionMode.HOST, cancelled=self.cancelled.is_set, editable=True)
         self.ensure_session()
         self.task_sessions.add(self.draft_context)
         self.tabs.setTabVisible(self.task_tab, True)
@@ -964,6 +1014,25 @@ class Desktop(QMainWindow):
         self.task_permissions.button(self.chat_permissions.checkedId()).setChecked(True)
         self.submit_task(planner_context=goal if goal != request else None)
 
+    def copy_preview(self):
+        command = self.chat_previews[self.session].command
+        QApplication.clipboard().setText(format_command(command))
+        self.statusBar().showMessage("Command copied.", 3000)
+
+    def edit_preview(self):
+        proposal = self.chat_previews[self.session]
+        dialog = CommandEditor(self, proposal.command)
+        if dialog.exec():
+            self.chat_previews[self.session] = proposal.model_copy(update={"command": dialog.edit.argv})
+            self.review_chat()
+        dialog.deleteLater()
+
+    def edit_review(self):
+        dialog = CommandEditor(self, self.review_arguments)
+        if dialog.exec():
+            self.decide(dialog.edit)
+        dialog.deleteLater()
+
     def review_chat(self):
         if self.worker is None and self.session in self.chat_previews:
             proposal = self.chat_previews.pop(self.session)
@@ -994,10 +1063,10 @@ class Desktop(QMainWindow):
             last_message = message
             self.events.put(("output", message + "\n"))
 
-        def confirm(prompt):
+        def confirm(prompt, *, command=None):
             if self.cancelled.is_set():
                 return None
-            self.events.put(("review", (prompt.removesuffix(" [y/N] "), last_message)))
+            self.events.put(("review", (prompt.removesuffix(" [y/N] "), last_message, command)))
             return self.answer.get()
 
         def clarify(question):
@@ -1045,6 +1114,7 @@ class Desktop(QMainWindow):
             phase = parent.data(0, Qt.ItemDataRole.UserRole + 2)["phase"]
             parent.setText(1, phase.replace("_", " ").title())
         self.pending = None
+        self.review_arguments = None
         self.pending_review_item = None
         self.command_approved = answer is True
         self.answer.put(answer)
@@ -1103,7 +1173,8 @@ class Desktop(QMainWindow):
                     root_id, step_id, action, output = value
                     self.file_results.setdefault(root_id, {})[step_id] = action, json.loads(output), output
                 elif event == "review":
-                    self.pending = value
+                    self.pending = value[:2]
+                    self.review_arguments = value[2]
                     self.live[self.run_id] = self.live[self.run_id].removesuffix(value[1] + "\n")
                     if self.cancelled.is_set():
                         self.decide(None)
@@ -1243,7 +1314,8 @@ class Desktop(QMainWindow):
         self.expected_report.setEnabled(idle and self.stepwise.isChecked())
         self.review_plan_button.setEnabled(idle)
         has_preview = self.session in self.chat_previews and self.session not in self.chat_task_turns
-        self.review_chat_button.setVisible(has_preview)
+        self.chat_actions.setVisible(has_preview)
+        self.chat_actions.setEnabled(idle)
         self.review_chat_button.setEnabled(idle and has_preview)
         self.cancel_button.setEnabled(not idle and self.job_kind != "chat" and not self.cancelled.is_set())
 
@@ -1292,6 +1364,7 @@ class Desktop(QMainWindow):
         reviewing_task = (self.pending is not None and self.pending_review_item is not None
                           and self.session == self.job_session and run is not None and run["task_id"] == self.run_id)
         eligible = reviewing_task and item == self.pending_review_item
+        self.edit_review_button.setVisible(eligible and self.review_arguments is not None)
         self.review_pending_button.setVisible(reviewing_task and not eligible)
         clarification = self.pending_clarification
         answering_task = (clarification is not None and self.session == self.job_session

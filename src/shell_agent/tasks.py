@@ -15,6 +15,7 @@ from zipfile import BadZipFile
 
 import psutil
 
+from .command_input import CommandEdit
 from .artifacts import missing_artifacts, requested_artifacts
 from .https_fetch import download
 from .execution import OUTPUT_LIMIT, Denied, PolicyError, execute, propose, resolve_program
@@ -34,13 +35,17 @@ SUPPORTED_TASKS = ("Built-in tasks: Git version, Git status, local TCP listeners
                    "workspace log archives, and read-only workspace file operations.")
 
 
-def review(run, operation, details, prompt, confirm, show, *, correction=None):
+def present_review(run, operation, details, show, *, correction=None):
     if operation == "workspace_changes" and show is print:
         show(f"Workspace: {details['cwd']}\n{details['effects']}\n{format_changes(details['changes'])}")
     else:
         preview = {**details, "correction": correction} if correction else details
         show(json.dumps(preview, indent=2, ensure_ascii=False))
-    spec = run.review(operation, details)
+    return run.review(operation, details)
+
+
+def review(run, operation, details, prompt, confirm, show):
+    spec = present_review(run, operation, details, show)
     return run.decide(spec, confirm(prompt))
 
 
@@ -84,10 +89,8 @@ HOST_SCOPE_MESSAGE = ("This request needs data from the host computer. Isolation
                       "and guest data. Clarify the target or explicitly select current-account permissions.")
 
 
-def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None, sandbox=None,
-                require_isolation=False, target_scope=None, expected_binary=None, export_name=None,
-                standalone_task=False, diagnose_failure=False, observation_limit=4096, workspace_write=False,
-                correction=None):
+def prepare_command(run, command, show, *, host, sandbox, require_isolation, target_scope,
+                    expected_binary, export_name, workspace_write):
     op = "command"
     if command == ["git", "--version"]:
         op = "git_version"
@@ -171,18 +174,45 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         run.transition("planning", "failed", "workspace_unavailable", op, done=True)
         show(str(error))
         return 1
-    if correction:
-        previous = correction["proposal"]
-        if {**details, "arguments": previous["arguments"]} != previous:
-            run.transition("planning", "failed", "correction_scope_changed", op, done=True)
-            show("The executable, workspace or permissions changed. Start a new task.")
-            return 2
-        correction = {"previous_arguments": previous["arguments"], "exit_code": correction["exit_code"],
-                      "stderr": correction["stderr"], "explanation": correction["explanation"]}
-    prompt = "Run corrected command once? [y/N] " if correction else "Run once? [y/N] "
-    if not review(run, op, details, prompt, confirm, show, correction=correction):
-        show("Cancelled.")
-        return 1
+    return op, proposal, details
+
+
+def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None, sandbox=None,
+                require_isolation=False, target_scope=None, expected_binary=None, export_name=None,
+                standalone_task=False, diagnose_failure=False, observation_limit=4096, workspace_write=False,
+                correction=None, editable=False):
+    revised = False
+    while True:
+        prepared = prepare_command(run, command, show, host=host, sandbox=sandbox, require_isolation=require_isolation,
+                                   target_scope=target_scope, expected_binary=expected_binary,
+                                   export_name=export_name, workspace_write=workspace_write)
+        if isinstance(prepared, int):
+            return prepared
+        op, proposal, details = prepared
+        context = None
+        if correction:
+            previous = correction["proposal"]
+            if {**details, "arguments": previous["arguments"]} != previous:
+                run.transition("planning", "failed", "correction_scope_changed", op, done=True)
+                show("The executable, workspace or permissions changed. Start a new task.")
+                return 2
+            context = {"previous_arguments": previous["arguments"], "exit_code": correction["exit_code"],
+                       "stderr": correction["stderr"], "explanation": correction["explanation"]}
+        spec = present_review(run, op, details, show, correction=context)
+        if editable and not correction and expected_binary is None:
+            decision = confirm("Run once? [y/N] ", command=command)
+            if isinstance(decision, CommandEdit):
+                run.transition("approval", "planning", "command_revised", op, approved_spec=spec)
+                command = decision.argv
+                revised = True
+                show("Command edited. Checking the revised command before approval.")
+                continue
+        else:
+            decision = confirm("Run corrected command once? [y/N] " if correction else "Run once? [y/N] ")
+        if not run.decide(spec, decision):
+            show("Cancelled." if decision is None else "Declined. No process started.")
+            return 1
+        break
     try:
         if expected_binary is not None and binary_fingerprint(proposal.executable) != expected_binary:
             raise Denied("The executable changed after approval. Start a new task.")
@@ -196,7 +226,7 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         run.transition("running cancelling", "failed", "launch_failed", op, done=True)
         show(str(error))
         return 1
-    if workspace_write and event == "exited" and result.returncode == 0:
+    if proposal.policy == "workspace" and event == "exited" and result.returncode == 0:
         write(result.stdout, result.stderr)
         show(f"Exit 0 | private workspace closed | {result.elapsed:.3f}s")
         if result.truncated:
@@ -246,7 +276,7 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
     if observed is not None and event == "exited" and (phase == "completed" or result.returncode != 0):
         observed.append({
             "operation": op, "exit_code": result.returncode, "verification": verification,
-            **({"proposal": details} if result.returncode != 0 and not diagnose_failure else {}),
+            **({"proposal": details} if result.returncode != 0 and not diagnose_failure and not revised else {}),
             "stdout": decode_output(result.stdout[:observation_limit]),
             "stderr": decode_output(result.stderr[:observation_limit]),
             "elapsed_seconds": result.elapsed,
@@ -733,17 +763,17 @@ class TaskBudget:
     def __call__(self):
         return self.expired() or (self.cancel_requested is not None and self.cancel_requested())
 
-    def confirm(self, prompt):
+    def confirm(self, prompt, **options):
         if self():
             return None
-        answer = self.prompt(prompt)
+        answer = self.prompt(prompt, **options)
         return None if self() else answer
 
 
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                  expected_report=None, expected_output=None, host=False, cancelled=None, sandbox=None,
                  rag="improved", clarify=None, api_key=None, on_file_result=None, planner_context=None,
-                 workspace_write=False):
+                 workspace_write=False, editable=False):
     from openai import OpenAIError
     from pydantic import ValidationError
     from .planner import plan_task, suggest_correction
@@ -936,7 +966,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         show(f"Step {index + 1} | Run {step.id}")
         first_result = len(observed)
         code = apply_plan(step, plan, confirm, show, write, observed=observed, host=host, file_cache=file_cache,
-                          workspace_write=workspace_write, correction=correction,
+                          workspace_write=workspace_write, correction=correction, editable=editable,
                           cancelled=cancelled, sandbox=sandbox, on_file_result=on_file_result, user_request=task_details)
         if cancelled.expired():
             return cancel_planning(run, show, cancelled)
@@ -1192,7 +1222,7 @@ def finish_task(run, observed, criteria, expected_report, expected_output, file_
     return 0
 
 
-def apply_plan(run, plan, confirm, show, write, *, observed=None, correction=None,
+def apply_plan(run, plan, confirm, show, write, *, observed=None, correction=None, editable=False,
                host=False, cancelled=None, sandbox=None, workspace_write=False,
                on_file_result=None, file_cache=None, user_request=""):
     if plan.operation == "fetch_https":
@@ -1248,7 +1278,7 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None, correction=Non
                            cancelled=cancelled, sandbox=sandbox, require_isolation=plan.requires_isolation,
                            target_scope=plan.target_scope, standalone_task=observed is None,
                            export_name=plan.sandbox_output, diagnose_failure=plan.diagnose_failure,
-                           workspace_write=workspace_write, correction=correction)
+                           workspace_write=workspace_write, correction=correction, editable=editable)
     return run_command(run, ["git", "status" if plan.operation == "git_status" else "--version"],
                        confirm, show, write, observed=observed, cancelled=cancelled, sandbox=sandbox,
                        workspace_write=workspace_write)

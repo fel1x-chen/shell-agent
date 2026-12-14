@@ -1,9 +1,17 @@
 import unittest
 
-from shell_agent.command_input import parse_command_line
+from shell_agent.command_input import format_command, parse_command_line
 
 
 class CommandInputTests(unittest.TestCase):
+    def test_editor_round_trips_scripts_and_rejects_a_second_unquoted_command(self):
+        argv = ["a path/tool", "", "Felix's file", 'a "quote"', "中文", "a\\", "line 1\nline 2 | cat", "$x"]
+        for windows in (False, True):
+            with self.subTest(windows=windows):
+                self.assertEqual(parse_command_line(format_command(argv, windows=windows), windows=windows), argv)
+                with self.assertRaises(ValueError):
+                    parse_command_line("git status\ngit --version", windows=windows)
+
     def test_normal_command_and_literal_arguments(self):
         for windows in (False, True):
             with self.subTest(windows=windows):

@@ -303,6 +303,8 @@ class Run:
         return spec
 
     def decide(self, spec, approved):
+        if approved is not None and not isinstance(approved, bool):
+            raise TypeError("Approval must be an explicit yes, no or cancellation.")
         operation = json.loads(spec)["operation"]
         details = audit_spec(json.loads(spec))
         if approved:

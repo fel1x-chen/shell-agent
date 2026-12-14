@@ -32,7 +32,7 @@ THEMES = {"light": LIGHT, "dark": DARK}
 
 STYLE = Template("""
 QWidget { color: $text; font-size: 14px; }
-QMainWindow, QStatusBar { background: $canvas; }
+QMainWindow, QStatusBar, QDialog { background: $canvas; }
 QWidget#workspace {
     background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 $wash, stop:0.68 $canvas);
 }

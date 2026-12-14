@@ -1,5 +1,11 @@
 # Release work log
 
+## 2026-12-14
+
+- `src/shell_agent/{chat,terminal,command_input,__main__,tasks,state,desktop,desktop_theme}.py` and `docs/usage.md` add local command edits. An edit cancels the old review and reruns policy. Both OSes passed CLI and Qt checks for a blocked replacement, a fresh approval, copy and wrapping. The first Qt assertion missed the restricted Git options. `tests/test_{desktop,cli,command_input,planner}.py` now distinguish input from the exact launch arguments.
+
+- `tests/test_desktop.py` launches the same real Python interpreter via Commands, desktop Chat, CLI chat and direct CLI. On Windows and Linux all four reviews matched, including scope, cwd, Unicode, empty and quoted arguments. Each process reported its actual argv and directory. Only Chat used fixture model replies.
+
 ## 2026-12-13
 
 - Milestones 2 and 3 passed. Windows 3.10.21 installed from `.[desktop]` ran 188 tests, 186 passed and two Linux-only cases skipped. Debian 12 Python 3.11.18 in Docker on WSL2 ran 188, 182 passed and six Windows-only cases skipped. Both used real sandbox processes and Qt tests. A prior Windows test environment lacked `keyring`. A clean desktop install fixed it. Next is milestone 4.
