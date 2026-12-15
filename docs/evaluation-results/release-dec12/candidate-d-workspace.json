@@ -9,10 +9,10 @@
   "oracle": "Exactly one result named agenda-item.txt (20 bytes), complete output, unchanged input file and no new files.",
   "regression_cases": "tests/test_workspace_scope.py",
   "hosted_ci": {
-    "candidate_run": "https://github.com/rac0per/shell-agent/actions/runs/48974339858",
+    "candidate_run": "https://github.com/fel1x-chen/shell-agent/actions/runs/48974339858",
     "candidate_result": "Ubuntu passed. Windows failed two fixture assertions because TEMP used an 8.3 alias for the workspace returned by the session.",
     "fixture_revision": "e4a47d65a4933c49dead9162343850e475c5fdbd",
-    "fixture_result": "https://github.com/rac0per/shell-agent/actions/runs/48974960502",
+    "fixture_result": "https://github.com/fel1x-chen/shell-agent/actions/runs/48974960502",
     "windows": {"total": 159, "skipped": 4, "failed": 0, "seconds": 189.234},
     "ubuntu": {"total": 159, "skipped": 6, "failed": 0, "seconds": 83.687}
   },

@@ -69,6 +69,7 @@ These are targets. The December 12 live suite measured 80/90 with current retrie
 
 ## 6. Documentation and release
 
+- [x] Verify repository links after the GitHub account rename. [Issue reporting](SECURITY.md) and [CI references](docs/release-dec12.md).
 - [x] Align the [README](README.md), [entry points](docs/usage.md#choose-an-entry-point) and [architecture diagram](docs/project-overview.md#architecture) with the command workflow.
 - [x] Document [private reporting](SECURITY.md), [trust boundaries and layered controls](docs/security-model.md).
 - [ ] Add a real preview-to-result screenshot and verify that GitHub metadata, supported shells and permission descriptions match the release.

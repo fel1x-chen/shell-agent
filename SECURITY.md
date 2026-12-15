@@ -24,7 +24,7 @@ Remove API keys, tokens, personal paths and private file contents. A description
 
 Report execution without approval, differences between preview and launch, writes beyond reviewed targets, sandbox boundary failures, credential exposure or untrusted content that obtains new authority. Include any case where an apparent refusal still causes a side effect.
 
-For a harmless command suggestion error, an incorrect explanation or a missing feature, use a [public issue](https://github.com/rac0per/shell-agent/issues) with synthetic data.
+For a harmless command suggestion error, an incorrect explanation or a missing feature, use a [public issue](https://github.com/fel1x-chen/shell-agent/issues) with synthetic data.
 
 ## Handling and disclosure
 

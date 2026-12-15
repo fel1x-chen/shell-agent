@@ -1,5 +1,9 @@
 # Release work log
 
+## 2026-12-15
+
+- Merged the remote account rename with local main. Updated the remaining issue link in `SECURITY.md` and verified the origin URL and tracked repository links.
+
 ## 2026-12-14
 
 - Milestone 4 passed. Windows 3.10.21 with a clean desktop install ran 198 tests, 196 passed and two Linux cases skipped. Debian 12 in Docker on WSL2 with Python 3.11.18 ran 198, 192 passed and six Windows cases skipped. Both used native sandbox processes. After the final prompt wording change, 35 targeted tests passed on Windows and 34 on Linux with one platform skip. Next is milestone 5.
