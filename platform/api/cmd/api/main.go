@@ -1,0 +1,72 @@
+package main
+
+import (
+	"context"
+	"crypto/ed25519"
+	"database/sql"
+	"log"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/fel1x-chen/shell-agent/platform/api/internal/auth"
+	"github.com/fel1x-chen/shell-agent/platform/api/internal/team"
+	"github.com/gin-gonic/gin"
+	"github.com/go-sql-driver/mysql"
+	"github.com/golang-jwt/jwt/v5"
+)
+
+func required(name string) string {
+	value := os.Getenv(name)
+	if value == "" {
+		log.Fatalf("Missing %s", name)
+	}
+	return value
+}
+
+func main() {
+	pem, err := os.ReadFile(required("TEAM_PUBLIC_KEY"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	publicKey, err := jwt.ParseEdPublicKeyFromPEM(pem)
+	if err != nil {
+		log.Fatal(err)
+	}
+	key := publicKey.(ed25519.PublicKey)
+	cfg := mysql.NewConfig()
+	cfg.User, cfg.Passwd = required("MYSQL_USER"), required("MYSQL_PASSWORD")
+	cfg.Net, cfg.Addr, cfg.DBName = "tcp", required("MYSQL_ADDR"), required("MYSQL_DATABASE")
+	cfg.Timeout, cfg.ReadTimeout, cfg.WriteTimeout = 3*time.Second, 5*time.Second, 5*time.Second
+	connector, err := mysql.NewConnector(cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+	db := sql.OpenDB(connector)
+	defer db.Close()
+	db.SetMaxOpenConns(16)
+	db.SetMaxIdleConns(8)
+	if err := db.Ping(); err != nil {
+		log.Fatal(err)
+	}
+	router := gin.New()
+	if err := router.SetTrustedProxies(nil); err != nil {
+		log.Fatal(err)
+	}
+	router.GET("/health", func(c *gin.Context) {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), time.Second)
+		defer cancel()
+		if err := db.PingContext(ctx); err != nil {
+			c.Status(http.StatusServiceUnavailable)
+			return
+		}
+		c.Status(http.StatusOK)
+	})
+	team.Register(router.Group("/v1", auth.Users(key, required("TEAM_ISSUER"), required("TEAM_AUDIENCE"))), db)
+	server := &http.Server{
+		Addr: ":8080", Handler: http.MaxBytesHandler(router, 64<<10),
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
+		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
+	}
+	log.Fatal(server.ListenAndServe())
+}

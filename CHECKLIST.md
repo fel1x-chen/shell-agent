@@ -4,7 +4,7 @@
 
 **V2.0** · Complete the [desktop walkthrough](docs/usage.md#five-minute-desktop-acceptance) and [remaining owner checks](#previous-candidate-and-outstanding-acceptance).
 
-**Team platform** · P0 passed locally. Next is [P1 team review without execution](#p1--team-review-without-execution). [Architecture, timeline and evaluation](docs/platform-roadmap.md)
+**Team platform** · P0 and P1 passed locally. Next is [P2 isolated execution](#p2--one-isolated-command). [Architecture, timeline and evaluation](docs/platform-roadmap.md)
 
 ### Desktop feedback since the [release candidate](docs/release-rc1.md)
 
@@ -141,10 +141,10 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 
 ### P1 · Team review without execution
 
-- [ ] Bring up Gin and MySQL with Compose. Run migrations and seed two projects with requester, reviewer, auditor and administrator roles.
-- [ ] Validate JWTs and enforce project membership and role checks on each endpoint. Test expired tokens, self-approval and cross-project access.
-- [ ] Submit and inspect a fixed proposal through the CLI. Prove request retries return the same run and conflicting payloads fail.
-- [ ] Record an approval or refusal with its audit event in one transaction. Race two reviewers and reject stale revisions.
+- [x] Bring up [Gin and MySQL](deploy/compose.yaml). Run [migrations](platform/api/migrations/001_review.sql) and [seed two projects](platform/api/fixtures/seed.sql) with requester, reviewer, auditor and administrator roles.
+- [x] Validate [JWTs](platform/api/internal/auth/auth_test.go) and enforce membership and role checks. Test expired tokens, self-approval and cross-project access on the [running API](platform/tests/test_team.py).
+- [x] Submit and inspect a fixed proposal through the [CLI](platform/client/README.md). Verify identical retries and conflicting payloads in [integration tests](platform/tests/test_team.py).
+- [x] Record a decision and audit event in [one transaction](platform/api/internal/team/transitions.go). [Race two reviewers and reject stale revisions](platform/tests/test_team.py).
 
 ### P2 · One isolated command
 

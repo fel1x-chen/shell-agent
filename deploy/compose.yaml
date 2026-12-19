@@ -1,0 +1,50 @@
+name: shell-team
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: shell_team
+      MYSQL_USER: shell_team
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Run devtokens and pass its database.env file}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Missing database credentials}
+    volumes:
+      - data:/var/lib/mysql
+      - ../platform/api/migrations/001_review.sql:/docker-entrypoint-initdb.d/001_review.sql:ro
+      - ../platform/api/fixtures/seed.sql:/docker-entrypoint-initdb.d/002_seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u shell_team shell_team -e "SELECT 1 FROM workspaces LIMIT 1"']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    networks: [data]
+
+  api:
+    build: ../platform/api
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${SHELL_TEAM_PORT:-8080}:8080"
+    environment:
+      GIN_MODE: release
+      TEAM_ISSUER: shell-team-dev
+      TEAM_AUDIENCE: shell-team
+      TEAM_PUBLIC_KEY: /issuer.pem
+      MYSQL_ADDR: mysql:3306
+      MYSQL_DATABASE: shell_team
+      MYSQL_USER: shell_team
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Missing database credentials}
+    volumes:
+      - ./.local/issuer.pem:/issuer.pem:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [default, data]
+
+networks:
+  data:
+    internal: true
+
+volumes:
+  data:

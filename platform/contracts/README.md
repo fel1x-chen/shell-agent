@@ -1,6 +1,6 @@
 # Team command contract
 
-P0 defines the messages and tests the [review encoding](review.md) and Linux isolation separately. The endpoints below are the implementation contract for P1–P3. No server or remote execution is available yet.
+The [local team demo](../../deploy/README.md) implements P1 review of one fixed proposal. The sections on runner execution and text input describe P2 and P3 respectively.
 
 ## Request and review
 

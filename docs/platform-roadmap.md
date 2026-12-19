@@ -2,7 +2,7 @@
 
 **Proposed team edition.** [V2](project-overview.md) remains a standalone Windows and Linux shell assistant. The platform would let a small engineering or security team request a command against a shared dataset, obtain independent review and inspect evidence of the result. The [checklist](../CHECKLIST.md#platform-roadmap) tracks implementation.
 
-P0 now has a [team API and runner contract](../platform/contracts/README.md), [shared review examples](../platform/contracts/review.md) and a [Linux process probe](../platform/runner/probe.py). The network services remain planned.
+The [local team demo](../deploy/README.md) supports fixed-command review through the API and MySQL. See the [API and runner contract](../platform/contracts/README.md), [shared review examples](../platform/contracts/review.md) and [Linux process probe](../platform/runner/probe.py).
 
 ## First demonstration
 

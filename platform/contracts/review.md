@@ -43,7 +43,7 @@ Executable hashes are synthetic (`SHA-256("p0:" + executable)`). Each `reject` p
 replaces one fragment of the first example. Both verifiers must reject that input
 even when supplied with its matching digest.
 
-Run from the repository root with Python 3.10+ and Go 1.22+.
+Run from the repository root with Python 3.10+ and Go 1.25+.
 
 ```sh
 python -m unittest discover -s platform/runner -p test_review.py

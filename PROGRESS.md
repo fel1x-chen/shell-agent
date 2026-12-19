@@ -2,6 +2,8 @@
 
 ## 2026-12-20
 
+- [P1](deploy/README.md) passed seven CLI and HTTP checks against Go/Gin and MySQL 8.4 in Compose, including a decision race with one success and one conflict. `platform/api/` verifies signed user tokens, checks project grants and commits decisions with audit events. The JWT library returns a generic public key, narrowed after Ed25519 parsing. `platform/client/` passed six tests. The seeded `logs` review uses a synthetic executable hash and cannot launch.
+
 - `src/shell_agent/{output_files,csv_projection,planner,tasks,chat}.py` normalize workspace-local paths and reject conflicting CSV targets. `desktop.py` and `desktop_text.py` distinguish invalid paths from existing files. The [Chinese replay](tests/test_desktop.py) used fixed replies. A run across a translation edit failed. The stable Windows build passed 237/245 with eight skips and extracted startup. Linux passed 239/245 with six skips after installing the package and including the guides and `scripts/command_trials.py` in the VM.
 
 - [P0 contracts](platform/contracts/README.md) and `.github/workflows/cli.yml` pair `platform/api/internal/review/` with `platform/runner/review.py`. Go 1.27.5 and Python 3.11/3.13 agreed on six reviews and rejected 20 malformed documents and five reused digests. The API is specified only.
