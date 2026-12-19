@@ -2,6 +2,8 @@
 
 ## 2026-12-20
 
+- Final Linux pass at `df58286` ran 26 checks including the queue regression. Removed the disposable Compose volumes, both WSL test machines and generated credentials. Verified the V2 Windows ZIP against its checksum. [Local evidence](docs/team-pilot.md) and [remaining checks](CHECKLIST.md#p5--pilot-acceptance) are separate from hosted CI.
+
 - P5 `platform/runner/worker.py` reports failed preparation for unregistered aliases and oversized encoded reviews. [Linux queue regression](platform/tests/test_live_runner.py) first reproduced a stuck alias. Both invalid jobs now leave the queue before the next request reaches review. The API only accepts failure for the same preparing revision.
 
 - P5 [pilot results](docs/team-pilot.md) include `platform/bench/` queries, raw load data, provider scores and failure drills. At `0bf8101` all 1,209,768 inbox and status reads passed in 15 minutes over 100,000 seeded reviews. Updated `README.md`, `docs/{platform-roadmap,project-overview}.md` and `deploy/README.md`. The final service rerun passed 21 cases with nine specialized checks run separately.
