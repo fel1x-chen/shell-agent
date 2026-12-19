@@ -86,11 +86,13 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 - [x] Show the [full command](tests/test_cli.py), scope and working directory before approval. Check [copy and edit](tests/test_desktop.py) against the resolved launch, including corrections.
 - [x] Allow explicit PowerShell or Bash scripts in [direct entry](tests/test_command_input.py). Preserve the text through [review and execution](tests/test_cli.py).
 - [x] Pass [host home and temporary directory variables](tests/test_state.py) without inheriting API keys.
-- [ ] Check light and dark desktop layouts at realistic window sizes, long commands, pending approval, refusal, success and failure.
+- [x] Keep history clear of the failure heading in a compact Windows window at 150% scaling. [Compact failure test](tests/test_desktop.py)
+- [x] Check both desktop themes at 920 × 630 through 1280 × 760, long commands, pending approval, refusal, success and failure. [Review](docs/images/review-light.png) · [Result](docs/images/result-dark.png)
 - [x] Check [official sources](docs/official-reference-coverage.md) for numeric order, selection, depth, byte boundaries and copying in chat and planning.
-- [ ] Check literal paths, basename output, prefix matching and pipeline form against fresh bilingual cases. Recheck the 90% first-command target on the release candidate.
+- [x] Check literal paths, basename output, prefix matching and pipeline form against fresh bilingual cases. [First commands and retests](docs/field-evaluation.md) · [Offline recount](scripts/score_field.py).
 - [x] [Ask for missing deletion rules](tests/test_overwrite.py) on ambiguous file cleanup requests. Preserve explicit targets, follow-ups and non-destructive questions.
-- [ ] Recheck cmdlet invocation, filename exclusions, OS version, pipeline form and explanation language on both platforms.
+- [x] Correct PowerShell 5.1 line selection and matching guidance and check the parameters against the installed shell. [Eight generated previews and observed output checks](docs/evaluation-results/field-dec19/line-selection.jsonl)
+- [x] Recheck cmdlet invocation, filename exclusions, OS version, pipeline form and explanation language on both platforms. [Cases that still missed](docs/evaluation-results/field-dec19/grades.json).
 - [x] Bound [malformed reply recovery](tests/test_chat_preview.py) and reject [unsupported Windows interpreters](tests/test_providers.py) before presenting a model-generated command.
 - [x] Measure fixed command outcomes on Windows and Linux. [Restricted Git, host, private workspace, export and refusals](tests/test_command_field.py).
 - [ ] Add a real preview-to-result screenshot and verify that GitHub metadata, supported shells and permission descriptions match the release.

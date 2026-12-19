@@ -243,6 +243,11 @@ class DesktopTests(unittest.TestCase):
         from shell_agent.desktop import PermissionMode
 
         ui = self.ui
+        for _ in range(4):
+            run = self.state.start(self.folder, session_id=self.original, kind="chat")
+            run.transition("planning", "completed", "chat_closed", done=True)
+        ui.resize(ui.minimumSize().expandedTo(ui.minimumSizeHint()))
+        ui.workspace_label.setText(str(self.folder / ("a very long project name " * 10)))
         help_text = "用法: wsl.exe [Argument]"
         stdout = (help_text + "\r\n").encode("utf-16-le")
         stderr = "UTF-8 错误输出\n".encode("utf-8")
@@ -261,6 +266,8 @@ class DesktopTests(unittest.TestCase):
         self.assertTrue(ui.output.isVisible())
         for theme in ("dark", "light"):
             ui.theme_buttons[theme].click()
+            self.app.processEvents()
+            self.assertLess(ui.timeline.geometry().bottom(), ui.review_title.y())
             self.assertIn("exited with code 7", ui.run_failure.text())
             self.assertIn("Check", ui.run_failure.text())
             shown = ui.output.toPlainText()

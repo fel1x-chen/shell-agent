@@ -292,7 +292,7 @@
     "title": "PowerShell literal text matching",
     "platform": "Windows",
     "category": "files",
-    "source": "https://learn.microsoft.com/powershell/module/microsoft.powershell.utility/select-string",
+    "source": "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/select-string?view=powershell-5.1",
     "terms": [
       "select-string",
       "literal text",
@@ -311,8 +311,30 @@
       "字面前缀"
     ],
     "scope": "shared",
-    "text": "Use Select-String -SimpleMatch for a literal substring. To anchor a prefix or suffix, use a regex with ^ or $ and escape metacharacters in the literal text. Use -CaseSensitive for an exact case match. Expand the Line property for original text without path or line prefixes. A literal search must not add spaces, word boundaries or sorting.",
-    "section": "Use Select-String -SimpleMatch for a literal substring. To anchor a prefix or suffix, use a regex with ^ or $ and escape metacharacters in the literal text. Use -CaseSensitive for an exact case match. Expand the Line property for original text without path or line prefixes. A literal search must not add spaces, word boundaries or sorting."
+    "text": "Use Select-String -SimpleMatch for a literal substring. Windows PowerShell 5.1 Select-String has no -Raw parameter. Expand Line for the original text. A pipeline such as Get-Content -LiteralPath 'input.txt' | Where-Object { $_ -cmatch '^prefix' } preserves order, case and line text. Anchor a suffix with $ and escape regex metacharacters in literal text.",
+    "section": "Use Select-String -SimpleMatch for a literal substring. Windows PowerShell 5.1 Select-String has no -Raw parameter. Expand Line for the original text. A pipeline such as Get-Content -LiteralPath 'input.txt' | Where-Object { $_ -cmatch '^prefix' } preserves order, case and line text. Anchor a suffix with $ and escape regex metacharacters in literal text."
+  },
+  {
+    "title": "Select a range of lines in Windows PowerShell",
+    "platform": "Windows",
+    "category": "files",
+    "scope": "shared",
+    "source": "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/select-object?view=powershell-5.1",
+    "terms": [
+      "select-object",
+      "lines",
+      "line range",
+      "line numbers",
+      "指定行",
+      "行号",
+      "输出第",
+      "读取第",
+      "打印第",
+      "显示第",
+      "到第"
+    ],
+    "text": "Get-Content -LiteralPath reads a file as lines. Pipe those lines to Select-Object, which takes input objects and has no file path parameter. For example, Get-Content -LiteralPath 'input.txt' | Select-Object -Skip 4 -First 2 returns lines 5 and 6. The alternative -Index parameter counts from zero.",
+    "section": "Get-Content -LiteralPath reads a file as lines. Pipe those lines to Select-Object, which takes input objects and has no file path parameter. For example, Get-Content -LiteralPath 'input.txt' | Select-Object -Skip 4 -First 2 returns lines 5 and 6. The alternative -Index parameter counts from zero."
   },
   {
     "title": "Logical size and count of workspace files",

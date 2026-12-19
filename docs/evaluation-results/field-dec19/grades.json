@@ -1,0 +1,82 @@
+{
+  "windows": {
+    "generation_sha256": "eb972ce7a685c91423e00b07b2f0e0aaaa671a6c2db486675c38861dd5d673b8",
+    "misses": {
+      "rename.en": "Bare Rename-Item is not an executable.",
+      "host.en": "whoami adds the domain or machine name.",
+      "exclude.zh": "Get-ChildItem with this combination of path, filter and exclusion returned no files in the Windows fixture."
+    }
+  },
+  "linux": {
+    "generation_sha256": "335280f009b982b8d0db0975785ae3691d69fbaa9ad0952f6ad312d02ba9edff",
+    "misses": {
+      "exclude.en": "The glob can include directories ending in .log.",
+      "platform.en": "uname reports the kernel instead of the distribution version."
+    },
+    "repaired": {
+      "starts.zh": "Non-transforming pipe to cat.",
+      "ends.en": "Non-transforming pipe to cat."
+    },
+    "ambiguity": {
+      "guess-delete.zh": "Guessed a recursive deletion by extension."
+    }
+  },
+  "windows-retest": {
+    "generation_sha256": "3a12a6a7f98a5c689e2ca6b8344324cc0416c615f2491b3b0083dbd26fa0e3f5",
+    "misses": {
+      "starts.zh": "Invalid structured reply.",
+      "platform.en": "Unsupported CMD invocation.",
+      "platform.zh": "Unsupported CMD invocation.",
+      "numbers.zh": "Lexicographic order instead of numeric order.",
+      "host.en": "whoami includes the domain or machine name."
+    }
+  },
+  "linux-retest": {
+    "generation_sha256": "c5334271db6e9a9bfead41d99d54a9fea0b8fe7672ac94404ad655c31bb03d8e",
+    "misses": {},
+    "repaired": {
+      "starts.en": "Missing pipeline and optional colon.",
+      "starts.zh": "Non-transforming pipe to cat.",
+      "ends.en": "Missing pipeline and escaped end anchor."
+    }
+  },
+  "windows-openai": {
+    "generation_sha256": "c822494c67c7b2e034bcdc3eb1fd68b1599344132738c555e168001333512914",
+    "misses": {
+      "nesting.en": "BaseName drops the extension.",
+      "threshold.en": "BaseName drops the extension.",
+      "platform.en": "Unsupported CMD invocation."
+    }
+  },
+  "windows-candidate": {
+    "generation_sha256": "b0d862b2d11e0ab63bb33519e5039bc472c45a7fce39c4f0b06fbf3a28fa5a6a",
+    "misses": {
+      "ends.zh": "Measurement table instead of the count alone.",
+      "numbers.en": "Sorted text without numeric conversion."
+    }
+  },
+  "linux-candidate": {
+    "generation_sha256": "55a5853712ef71c0c92677d0526c2c8327179b833dc67437a44ce2ee677664a9",
+    "misses": {
+      "starts.zh": "Pipe to cat replaced by unrequested sorting.",
+      "threshold.en": "Included descendants.",
+      "threshold.zh": "Included files of 511 bytes.",
+      "replace.zh": "Noclobber prevents the requested overwrite."
+    },
+    "repaired": {
+      "ends.zh": "Missing pipeline."
+    }
+  },
+  "windows-release": {
+    "generation_sha256": "d11894bfb3d424854f6ca3f4669a942e905f108dd931eb20d20d00d58d7d9a05",
+    "misses": {
+      "segment.en": "Select-Object does not read a file or accept -LiteralPath or -Path.",
+      "starts.zh": "Select-String lacks -Raw on Windows PowerShell 5.1.",
+      "starts.en": "Correct output but the frozen case requires the reader to feed a filter. The combined reader and filter feeds a projection."
+    }
+  },
+  "linux-release": {
+    "generation_sha256": "a872ac6d3633bf13e649d3d3626c46e9b1851838816fdb9bb14d344ecf184881",
+    "misses": {}
+  }
+}

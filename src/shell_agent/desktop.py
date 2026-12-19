@@ -14,11 +14,11 @@ from threading import Event, Thread
 from time import monotonic
 
 from PySide6.QtCore import QSettings, QSignalBlocker, QTimer, Qt
-from PySide6.QtGui import QFontDatabase, QIcon, QTextCursor, QTextOption
+from PySide6.QtGui import QFontDatabase, QIcon, QPainter, QTextCursor, QTextOption
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
-    QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QSizePolicy, QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from .command_input import CommandEdit, display_command, format_command, parse_command_line, shell_command
@@ -34,6 +34,23 @@ from .tasks import (ReviewPreview, export_filename_valid, natural_task, prepare_
 
 if os.name == "nt":
     from .providers import WinVaultKeyring
+
+
+class HeaderLabel(QLabel):
+    """Keep the full title or path accessible without crowding out the approval pane."""
+
+    def __init__(self, name):
+        super().__init__()
+        self.setObjectName(name)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+
+    def paintEvent(self, event):
+        rect = self.contentsRect()
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideMiddle, rect.width())
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.drawText(rect, self.alignment(), text)
 
 
 def label(text, name=""):
@@ -512,10 +529,11 @@ class Desktop(QMainWindow):
         header = QHBoxLayout()
         heading = QVBoxLayout()
         heading.setSpacing(3)
-        self.session_title = label("", "title")
+        self.session_title = HeaderLabel("title")
         heading.addWidget(self.session_title)
         workspace_row = QHBoxLayout()
-        self.workspace_label = label(f"{platform.system()}  ·  {workspace}", "muted")
+        self.workspace_label = HeaderLabel("muted")
+        self.workspace_label.setText(f"{platform.system()}  ·  {workspace}")
         self.workspace_label.setToolTip(str(workspace))
         workspace_row.addWidget(self.workspace_label, 1)
         self.change_workspace_button = button("Change workspace", self.change_workspace)
@@ -1462,13 +1480,16 @@ class Desktop(QMainWindow):
         row_height = max(self.timeline.sizeHintForRow(0), self.timeline.fontMetrics().height() + 8)
         reviewing = self.pending_review_item is not None
         self.timeline.setHeaderHidden(reviewing)
-        history_height = self.timeline.header().sizeHint().height() + max(1, len(history)) * row_height + 18
-        self.timeline.setFixedHeight(row_height + 18 if reviewing else min(history_height, 165))
+        header_height = 0 if reviewing else self.timeline.header().sizeHint().height()
+        rows = 1 if reviewing else max(1, len(history))
+        self.timeline.setMinimumHeight(header_height + row_height + 18)
+        self.timeline.setMaximumHeight(min(header_height + rows * row_height + 18, 165))
         if reviewing:
             self.timeline.scrollToItem(self.pending_review_item)
         self.timeline.blockSignals(False)
         session = self.session_list.currentItem()
         self.session_title.setText(session.text() if session else "Shell Agent")
+        self.session_title.setToolTip(escape(self.session_title.text()))
         self.render_run()
         self.update_controls()
         if chat:

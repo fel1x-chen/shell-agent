@@ -1,8 +1,8 @@
 # Official reference coverage
 
-The package includes 28 local notes. Chat and planning share 20 sections on PowerShell, GNU commands, Linux processes and services, and Git. Six notes are for chat and two cover TCP and archive planning. The shared sections cite the source manuals. The index runs locally and sends selected excerpts with the model request.
+The package includes 29 local notes. Chat and planning share 21 sections on PowerShell, GNU commands, Linux processes and services, and Git. Six notes are for chat and two cover TCP and archive planning. The shared sections cite the source manuals. The index runs locally and sends selected excerpts with the model request.
 
-[Fourteen fixture queries](../tests/test_retrieval.py) check the top source in chat and planning. They cover free space, process IDs, service logs, Git, numeric sorting, filenames, depth, byte limits, matching lines and file copies. These are ranking checks. The planning results below describe the earlier corpus.
+[Sixteen fixture queries](../tests/test_retrieval.py) check the top source in chat and planning. They cover free space, process IDs, service logs, Git, numeric sorting, filenames, depth, byte limits, matching lines, line ranges and file copies. These are ranking checks. The planning results below describe the earlier corpus.
 
 ## Windows planning smoke check
 

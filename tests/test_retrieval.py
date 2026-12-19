@@ -44,6 +44,8 @@ class RetrievalTests(unittest.TestCase):
             ("Windows", "只显示匹配的行数", "measure-object"),
             ("Windows", "保留以数字开头的原行", "select-string"),
             ("Windows", "Make a byte-for-byte copy of the archive", "copy-item"),
+            ("Windows", "Print lines 8 through 15 of the source file", "select-object"),
+            ("Windows", "输出第 3 到第 8 行", "select-object"),
             ("Linux", "按数值从小到大排列，保留重复行", "sort.1"),
             ("Linux", "Find all regular files larger than 32 bytes", "find.1"),
             ("Linux", "Count matching lines in today's input", "grep.1"),
