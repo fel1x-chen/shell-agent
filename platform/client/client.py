@@ -1,54 +1,33 @@
 """Submit and review team proposals without executing commands."""
 import argparse
 from base64 import b64decode
-from contextlib import closing
-from http.client import HTTPConnection, HTTPException, HTTPSConnection
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
 import re
 import sys
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runner"))
-import review
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from runner import review
+from team_http import APIError, send
 
 
 def request(path, body=None, key=None):
     token = os.getenv("SHELL_TEAM_TOKEN")
     if not token:
         raise SystemExit("Set SHELL_TEAM_TOKEN to your access token.")
-    headers = {"Authorization": f"Bearer {token}"}
-    if key is not None:
-        headers["Idempotency-Key"] = key
+    data = send(token, path, body, key)
     if body is not None:
-        headers["Content-Type"] = "application/json"
-        body = json.dumps(body).encode()
-
-    url = urlsplit(os.getenv("SHELL_TEAM_URL", "http://127.0.0.1:8080"))
-    if (not url.hostname or url.username is not None or url.path not in ("", "/")
-            or url.query or url.fragment):
-        raise SystemExit("SHELL_TEAM_URL must be an origin without credentials or a path.")
-    if url.scheme == "https":
-        transport = HTTPSConnection
-    elif url.scheme == "http" and url.hostname in ("127.0.0.1", "::1", "localhost"):
-        transport = HTTPConnection
-    else:
-        raise SystemExit("SHELL_TEAM_URL requires HTTPS outside loopback.")
-
-    port = url.port if url.port is not None else transport.default_port
-    with closing(transport(url.hostname, port, timeout=10)) as conn:
-        conn.request("GET" if body is None else "POST", "/v1" + path, body, headers)
-        with conn.getresponse() as response:
-            if not 200 <= response.status < 300:
-                raise SystemExit(f"Team API returned HTTP {response.status}.")
-            data = json.load(response)
-            if body is not None:
-                return {field: data[field] for field in ("run_id", "revision", "state")}
-            return data
+        return {field: data[field] for field in ("run_id", "revision", "state")}
+    return data
 
 
 def show(run_id, result):
+    if (result["run_id"] == run_id and not result.get("review_base64")
+            and result["state"] in {"preparing", "preparation_failed", "cancelled"}):
+        return {k: result[k] for k in ("run_id", "revision", "state")}
     try:
         raw = b64decode(result["review_base64"], validate=True)
         digest = result["review_sha256"]
@@ -57,10 +36,12 @@ def show(run_id, result):
         raise SystemExit("Review verification failed. Check the encoding and digest.") from None
     if (spec["run_id"] != run_id or type(result["revision"]) is not int
             or any(spec[k] != result[k] for k in ("run_id", "project_id", "revision"))
-            or result["state"] not in ("pending_review", "approved", "declined", "cancelled")
+            or result["state"] not in ("pending_review", "approved", "declined", "cancelled", "running",
+                                       "cancelling", "outcome_unknown", "exited", "launch_failed",
+                                       "preflight_failed", "timed_out")
             or not isinstance(result["requester_id"], str) or not result["requester_id"]):
         raise SystemExit("The run details do not match the review.")
-    return {
+    shown = {
         "run_id": run_id,
         "project_id": spec["project_id"],
         "requester_id": result["requester_id"],
@@ -77,6 +58,12 @@ def show(run_id, result):
         "timeout_seconds": spec["timeout_seconds"],
         "policy_version": spec["policy_version"],
     }
+    if result.get("result"):
+        evidence = result["result"]
+        shown["result"] = {k: evidence[k] for k in ("outcome", "exit_code", "verification", "truncated")}
+        for name in ("stdout", "stderr"):
+            shown["result"][name] = b64decode(evidence[name + "_base64"], validate=True).decode("utf-8", "replace")
+    return shown
 
 
 def run(args):
@@ -89,6 +76,8 @@ def run(args):
         return show(args.run_id, request(path))
     if args.action == "events":
         return {"events": request(path + "/events")["events"]}
+    if args.action == "cancel":
+        return request(path + "/cancel", {"revision": args.revision})
     if not 1 <= args.revision <= 2**31 - 1 or not re.fullmatch("[0-9a-f]{64}", args.digest):
         raise SystemExit("Use the positive revision and lowercase SHA-256 digest from show.")
     return request(path + "/decisions", {
@@ -111,9 +100,14 @@ def main():
     decide.add_argument("--digest", required=True)
     decide.add_argument("--decision", required=True, choices=("approve", "decline"))
     commands.add_parser("events", help="Read the audit history.").add_argument("run_id")
+    cancel = commands.add_parser("cancel", help="Cancel a specific revision.")
+    cancel.add_argument("run_id")
+    cancel.add_argument("--revision", required=True, type=int)
     args = parser.parse_args()
     try:
         result = run(args)
+    except APIError as error:
+        raise SystemExit(str(error)) from None
     except (OSError, HTTPException):
         raise SystemExit("Could not contact the team API.") from None
     except (KeyError, TypeError, ValueError):

@@ -15,27 +15,78 @@ import (
 )
 
 type run struct {
-	ID        string `json:"run_id"`
-	Project   string `json:"project_id"`
-	Requester string `json:"requester_id"`
-	Revision  int32  `json:"revision"`
-	State     string `json:"state"`
-	Review    []byte `json:"review_base64"`
-	Digest    string `json:"review_sha256"`
-	workspace string
-	roles     []string
+	ID        string          `json:"run_id"`
+	Project   string          `json:"project_id"`
+	Requester string          `json:"requester_id"`
+	Revision  int32           `json:"revision"`
+	State     string          `json:"state"`
+	Review    []byte          `json:"review_base64,omitempty"`
+	Digest    string          `json:"review_sha256,omitempty"`
+	Result    json.RawMessage `json:"result,omitempty"`
+
+	workspace                string
+	verification             string
+	roles                    []string
+	spec                     review.Spec
+	runner, snapshot, policy string
+	argv                     []string
 }
 
 type proposal struct {
 	Workspace string          `json:"workspace_id"`
-	Argv      []string        `json:"argv"`
+	Argv      arguments       `json:"argv"`
 	Text      json.RawMessage `json:"text,omitempty"`
+}
+
+type arguments []string
+
+// Decoding into []string directly would silently turn JSON null into an empty argument.
+func (a *arguments) UnmarshalJSON(data []byte) error {
+	var items []*string
+	if err := json.Unmarshal(data, &items); err != nil {
+		return err
+	}
+	args := make(arguments, len(items))
+	for i, arg := range items {
+		if arg == nil || strings.ContainsRune(*arg, 0) {
+			return badInput
+		}
+		args[i] = *arg
+	}
+	*a = args
+	return nil
 }
 
 var logCount = []string{"/usr/bin/awk", `$1 == "ERROR" {n++} END {print n+0}`, "app.log"}
 
 func (p proposal) supported() bool {
-	return p.Workspace == "logs" && p.Text == nil && slices.Equal(p.Argv, logCount)
+	if p.Text != nil || len(p.Argv) == 0 {
+		return false
+	}
+	if p.Workspace == "logs" {
+		return slices.Equal(p.Argv, logCount)
+	}
+	name, ok := strings.CutPrefix(p.Argv[0], "/usr/bin/")
+	if p.Workspace != "count" || !ok || name == "" || name == "." || name == ".." || strings.Contains(name, "/") {
+		return false
+	}
+	if name == "bash" && len(p.Argv) > 1 && p.Argv[1] == "-c" {
+		return len(p.Argv) == 3 && strings.Trim(p.Argv[2], " \n\t\r\v\f") != ""
+	}
+	return true
+}
+
+func (p proposal) initialState() string {
+	if p.Workspace == "count" {
+		return "preparing"
+	}
+	return "pending_review"
+}
+
+func newID() string {
+	var random [16]byte
+	rand.Read(random[:])
+	return fmt.Sprintf("%x", random)
 }
 
 func digest(data []byte) string {
@@ -81,27 +132,40 @@ func (q *request) submit() (any, error) {
 	if err != sql.ErrNoRows {
 		return nil, err
 	}
-	if !p.supported() {
+	if !p.supported() || (p.Workspace == "count" && project != "support") {
 		return nil, badInput
 	}
 
-	var random [16]byte
-	rand.Read(random[:])
-	r := &run{ID: fmt.Sprintf("%x", random), Project: project, Requester: q.actor,
-		Revision: 1, State: "pending_review", workspace: p.Workspace}
+	r := &run{ID: newID(), Project: project, Requester: q.actor,
+		Revision: 1, State: p.initialState(), workspace: p.Workspace}
 	_, err = q.tx.ExecContext(q.ctx, `
 		INSERT INTO runs (id, project_id, workspace_id, requester_id, idempotency_key, request_sha256,
 		                  revision, status, event_sequence)
-		VALUES (?, ?, ?, ?, ?, ?, 1, 'pending_review', 1)`, r.ID, project, p.Workspace, q.actor, key, hash)
+		VALUES (?, ?, ?, ?, ?, ?, 1, ?, 1)`, r.ID, project, p.Workspace, q.actor, key, hash, r.State)
 	if err != nil {
 		return nil, err
 	}
 	q.status = http.StatusCreated
-	return q.prepare(r, "submitted")
+	return q.newRevision(r, p, "submitted")
 }
 
-// P1 uses the synthetic P0 executable identity. It never authorizes a launch.
-func (q *request) prepare(r *run, event string) (any, error) {
+func (q *request) newRevision(r *run, p proposal, event string) (any, error) {
+	if p.Workspace == "count" {
+		r.Review, r.Digest = nil, ""
+		argv, err := json.Marshal(p.Argv)
+		if err != nil {
+			return nil, err
+		}
+		_, err = q.tx.ExecContext(q.ctx, `
+			INSERT INTO run_revisions (run_id, revision, candidate_argv, runner_id, snapshot_id, policy_version)
+			SELECT ?, ?, ?, runner_id, snapshot_id, policy_version FROM workspaces
+			WHERE project_id=? AND id=?`, r.ID, r.Revision, string(argv), r.Project, r.workspace)
+		if err != nil {
+			return nil, err
+		}
+		return q.record(r, event)
+	}
+	// P1 uses the synthetic P0 executable identity. It never authorizes a launch.
 	spec := review.Spec{
 		Version: 1, ProjectID: r.Project, RunID: r.ID, Revision: r.Revision,
 		Executable: logCount[0], ExecutableSHA256: digest([]byte("p0:" + logCount[0])),
@@ -130,20 +194,30 @@ func (q *request) prepare(r *run, event string) (any, error) {
 
 func (q *request) load(id string, lock bool) (*run, error) {
 	query := `SELECT r.id, r.project_id, r.requester_id, r.workspace_id, r.revision,
-	                 r.status, v.review_bytes, v.review_sha256
+	                 r.status, v.review_bytes, COALESCE(v.review_sha256, ''), COALESCE(v.runner_id, ''),
+	                 COALESCE(v.snapshot_id, ''), COALESCE(v.policy_version, ''), v.candidate_argv
 	          FROM runs r JOIN run_revisions v ON v.run_id=r.id AND v.revision=r.revision
 	          WHERE r.id=?`
 	if lock {
 		query += " FOR UPDATE"
 	}
 	r := new(run)
+	var candidate []byte
 	err := q.tx.QueryRowContext(q.ctx, query, id).Scan(&r.ID, &r.Project, &r.Requester, &r.workspace,
-		&r.Revision, &r.State, &r.Review, &r.Digest)
+		&r.Revision, &r.State, &r.Review, &r.Digest, &r.runner, &r.snapshot, &r.policy, &candidate)
 	if err == sql.ErrNoRows {
 		return nil, notFound
 	}
 	if err != nil {
 		return nil, err
+	}
+	if candidate != nil {
+		if err := json.Unmarshal(candidate, &r.argv); err != nil {
+			return nil, err
+		}
+	}
+	if r.Review == nil {
+		return r, nil
 	}
 	s, err := review.Verify(r.Review, r.Digest)
 	if err != nil {
@@ -152,11 +226,12 @@ func (q *request) load(id string, lock bool) (*run, error) {
 	if s.ProjectID != r.Project || s.RunID != r.ID || s.Revision != r.Revision {
 		return nil, errors.New("stored review does not match run")
 	}
+	r.spec = s
 	return r, nil
 }
 
 func (q *request) current() (*run, error) {
-	r, err := q.load(q.c.Param("run"), q.c.Request.Method == http.MethodPost)
+	r, err := q.load(q.c.Param("run"), true)
 	if err != nil {
 		return nil, err
 	}
@@ -193,6 +268,22 @@ func (q *request) inspect() (any, error) {
 	}
 	if !r.ownedBy(q.actor) && !slices.Contains(r.roles, "reviewer") {
 		return nil, notFound
+	}
+	if r.State == "running" || r.State == "cancelling" {
+		if expired, err := q.reconcile(r.ID, ""); err != nil {
+			return nil, err
+		} else if expired {
+			r.State = "outcome_unknown"
+		}
+	}
+	if r.ownedBy(q.actor) && r.workspace == "count" {
+		var result []byte
+		err := q.tx.QueryRowContext(q.ctx, `
+			SELECT result_json FROM attempts WHERE run_id=? AND revision=?`, r.ID, r.Revision).Scan(&result)
+		if err != nil && err != sql.ErrNoRows {
+			return nil, err
+		}
+		r.Result = result
 	}
 	return r, nil
 }

@@ -62,7 +62,9 @@ func main() {
 		}
 		c.Status(http.StatusOK)
 	})
-	team.Register(router.Group("/v1", auth.Users(key, required("TEAM_ISSUER"), required("TEAM_AUDIENCE"))), db)
+	issuer := required("TEAM_ISSUER")
+	team.Register(router.Group("/v1", auth.Users(key, issuer, "shell-team")), db)
+	team.RegisterRunner(router.Group("/v1/runner", auth.Users(key, issuer, "shell-runner")), db)
 	server := &http.Server{
 		Addr: ":8080", Handler: http.MaxBytesHandler(router, 64<<10),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,

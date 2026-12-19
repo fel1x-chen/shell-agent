@@ -39,7 +39,7 @@ binary, snapshot and effective policy before claiming a launch.
 In [review.json](review.json), encode each `review` string as UTF-8 to recover the
 original bytes. The six examples pin the digest and argument vector for the log count,
 an edit, a restoration, a substituted snapshot, literal arguments and a Bash script.
-Executable hashes are synthetic (`SHA-256("p0:" + executable)`). Each `reject` pair
+Executable hashes in these examples are synthetic (`SHA-256("p0:" + executable)`). Each `reject` pair
 replaces one fragment of the first example. Both verifiers must reject that input
 even when supplied with its matching digest.
 

@@ -1,6 +1,6 @@
 # Team command contract
 
-The [local team demo](../../deploy/README.md) implements P1 review of one fixed proposal. The sections on runner execution and text input describe P2 and P3 respectively.
+The [local team demo](../../deploy/README.md) implements fixed reviews and a separate read-only Linux worker. Text input is planned for P3.
 
 ## Request and review
 

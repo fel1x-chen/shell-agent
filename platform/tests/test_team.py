@@ -28,7 +28,7 @@ def decision(run, choice="approve"):
     return {"revision": run["revision"], "review_sha256": run["review_sha256"], "decision": choice}
 
 
-class TeamReview(unittest.TestCase):
+class TeamAPI(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.url = urlsplit(os.environ.get("SHELL_TEAM_URL", "http://127.0.0.1:8080"))
@@ -59,6 +59,8 @@ class TeamReview(unittest.TestCase):
         if code < 400:
             return json.loads(data)
 
+
+class TeamReview(TeamAPI):
     def submit(self, key=None):
         run = self.call("alice", SUBMIT, PROPOSAL, key=key or uuid4().hex, status=201)
         self.assertEqual((run["revision"], run["state"]), (1, "pending_review"))

@@ -20,12 +20,17 @@ func (q *request) revise() (any, error) {
 	if !r.ownedBy(q.actor) {
 		return nil, forbidden
 	}
-	if input.Revision != r.Revision || r.State == "cancelled" {
+	if r.workspace != input.Workspace || input.Revision != r.Revision {
+		return nil, conflict
+	}
+	switch r.State {
+	case "preparing", "pending_review", "approved", "declined", "preparation_failed", "preflight_failed":
+	default:
 		return nil, conflict
 	}
 	r.Revision++
-	r.State = "pending_review"
-	return q.prepare(r, "revised")
+	r.State = input.initialState()
+	return q.newRevision(r, input.proposal, "revised")
 }
 
 var digestPattern = regexp.MustCompile("^[0-9a-f]{64}$")
@@ -52,8 +57,8 @@ func (q *request) decide() (any, error) {
 		return nil, conflict
 	}
 	result, err := q.tx.ExecContext(q.ctx, `
-		INSERT INTO decisions (run_id, revision, reviewer_id, decision)
-		SELECT run_id, revision, ?, ? FROM run_revisions
+		INSERT INTO decisions (run_id, revision, reviewer_id, decision, review_sha256)
+		SELECT run_id, revision, ?, ?, review_sha256 FROM run_revisions
 		WHERE run_id=? AND revision=? AND expires_at > UTC_TIMESTAMP(6)`,
 		q.actor, input.Decision, r.ID, r.Revision)
 	if err != nil {
@@ -84,11 +89,18 @@ func (q *request) cancel() (any, error) {
 	if !r.ownedBy(q.actor) {
 		return nil, forbidden
 	}
-	if input.Revision != r.Revision || (r.State != "pending_review" && r.State != "approved") {
+	if input.Revision != r.Revision {
 		return nil, conflict
 	}
-	r.State = "cancelled"
-	return q.record(r, "cancelled")
+	switch r.State {
+	case "preparing", "pending_review", "approved":
+		r.State = "cancelled"
+	case "running":
+		r.State = "cancelling"
+	default:
+		return nil, conflict
+	}
+	return q.record(r, r.State)
 }
 
 func (q *request) record(r *run, event string) (any, error) {
@@ -100,21 +112,26 @@ func (q *request) record(r *run, event string) (any, error) {
 			return nil, err
 		}
 	}
+	actor := q.actor
+	if event == "outcome_unknown" {
+		actor = "api"
+	}
 	_, err := q.tx.ExecContext(q.ctx, `
-		INSERT INTO audit_events (run_id, sequence, revision, event, actor_id, review_sha256, outcome)
-		SELECT id, event_sequence, revision, ?, ?, ?, status FROM runs WHERE id=?`,
-		event, q.actor, r.Digest, r.ID)
+		INSERT INTO audit_events (run_id, sequence, revision, event, actor_id, review_sha256, outcome, verification)
+		SELECT id, event_sequence, revision, ?, ?, ?, status, NULLIF(?, '') FROM runs WHERE id=?`,
+		event, actor, r.Digest, r.verification, r.ID)
 	return r, err
 }
 
 type event struct {
-	Sequence int    `json:"sequence"`
-	Revision int32  `json:"revision"`
-	Event    string `json:"event"`
-	Actor    string `json:"actor_id"`
-	Time     string `json:"occurred_at"`
-	Digest   string `json:"review_sha256"`
-	Outcome  string `json:"outcome"`
+	Sequence     int    `json:"sequence"`
+	Revision     int32  `json:"revision"`
+	Event        string `json:"event"`
+	Actor        string `json:"actor_id"`
+	Time         string `json:"occurred_at"`
+	Digest       string `json:"review_sha256"`
+	Outcome      string `json:"outcome"`
+	Verification string `json:"verification,omitempty"`
 }
 
 func (q *request) events() (any, error) {
@@ -127,7 +144,7 @@ func (q *request) events() (any, error) {
 	}
 	rows, err := q.tx.QueryContext(q.ctx, `
 		SELECT sequence, revision, event, actor_id, DATE_FORMAT(occurred_at, '%Y-%m-%dT%H:%i:%s.%fZ'),
-		       review_sha256, outcome
+		       review_sha256, outcome, COALESCE(verification,'')
 		FROM audit_events WHERE run_id=? ORDER BY sequence`, r.ID)
 	if err != nil {
 		return nil, err
@@ -136,7 +153,8 @@ func (q *request) events() (any, error) {
 	var events []event
 	for rows.Next() {
 		var e event
-		if err := rows.Scan(&e.Sequence, &e.Revision, &e.Event, &e.Actor, &e.Time, &e.Digest, &e.Outcome); err != nil {
+		if err := rows.Scan(&e.Sequence, &e.Revision, &e.Event, &e.Actor, &e.Time,
+			&e.Digest, &e.Outcome, &e.Verification); err != nil {
 			return nil, err
 		}
 		events = append(events, e)

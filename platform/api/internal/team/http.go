@@ -32,8 +32,10 @@ var (
 	conflict  = failure{409, "stale, expired or conflicting review"}
 )
 
-func Register(v1 *gin.RouterGroup, db *sql.DB) {
-	handle := func(action func(*request) (any, error)) gin.HandlerFunc {
+type operation func(*request) (any, error)
+
+func transaction(db *sql.DB) func(operation) gin.HandlerFunc {
+	return func(action operation) gin.HandlerFunc {
 		return func(c *gin.Context) {
 			q := request{c: c, ctx: c.Request.Context(), actor: c.GetString("subject"), status: http.StatusOK}
 			result, err := q.execute(db, action)
@@ -47,6 +49,10 @@ func Register(v1 *gin.RouterGroup, db *sql.DB) {
 			}
 		}
 	}
+}
+
+func Register(v1 *gin.RouterGroup, db *sql.DB) {
+	handle := transaction(db)
 	v1.POST("/projects/:project/runs", handle((*request).submit))
 	v1.GET("/runs/:run", handle((*request).inspect))
 	v1.POST("/runs/:run/revisions", handle((*request).revise))
@@ -55,7 +61,15 @@ func Register(v1 *gin.RouterGroup, db *sql.DB) {
 	v1.GET("/runs/:run/events", handle((*request).events))
 }
 
-func (q *request) execute(db *sql.DB, action func(*request) (any, error)) (any, error) {
+func RegisterRunner(group *gin.RouterGroup, db *sql.DB) {
+	handle := transaction(db)
+	group.GET("/jobs", handle((*request).jobs))
+	group.POST("/runs/:run/prepare", handle((*request).prepare))
+	group.POST("/runs/:run/claim", handle((*request).claim))
+	group.POST("/runs/:run/report", handle((*request).report))
+}
+
+func (q *request) execute(db *sql.DB, action operation) (any, error) {
 	tx, err := db.BeginTx(q.ctx, nil)
 	if err != nil {
 		return nil, err

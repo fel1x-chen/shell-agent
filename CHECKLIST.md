@@ -4,7 +4,7 @@
 
 **V2.0** · Complete the [desktop walkthrough](docs/usage.md#five-minute-desktop-acceptance) and [remaining owner checks](#previous-candidate-and-outstanding-acceptance).
 
-**Team platform** · P0 and P1 passed locally. Next is [P2 isolated execution](#p2--one-isolated-command). [Architecture, timeline and evaluation](docs/platform-roadmap.md)
+**Team platform** · P0–P2 passed locally. Next is [P3 natural language](#p3--natural-language-demonstration). [Architecture, timeline and evaluation](docs/platform-roadmap.md)
 
 ### Desktop feedback since the [release candidate](docs/release-rc1.md)
 
@@ -148,10 +148,10 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 
 ### P2 · One isolated command
 
-- [ ] Register a runner and read-only snapshot. Resolve a direct command before review and show the exact executable, script or arguments, directory, limits and access.
-- [ ] Implement an authenticated runner claim. Recheck identity, revocation and policy immediately before launch. Reject a changed snapshot or binary.
-- [ ] Collect bounded output, exit status and independent checks. Test a zero exit with wrong output, no-network enforcement and timeout cleanup.
-- [ ] Cancel before and after claim. Interrupt the runner after launch intent and verify an unknown outcome cannot trigger automatic replay.
+- [x] Register a [runner and read-only snapshot](platform/api/migrations/002_runner.sql). [Resolve commands](platform/runner/engine.py) before [showing the exact review](platform/client/client.py).
+- [x] Check identity, grants and policy at [claim](platform/api/internal/team/runner.go). [Race claims](platform/tests/test_runner_api.py) and reject changed [files and binaries](platform/runner/test_engine.py).
+- [x] Collect bounded streams, exit status and independent counts. Verify a [wrong zero exit](platform/tests/test_live_runner.py), [network denial and timeout cleanup](platform/runner/test_engine.py).
+- [x] Cancel [before and after claim](platform/tests/test_runner_api.py). [Lose a report](platform/tests/test_live_runner.py), observe an unknown outcome and reconcile late evidence without replay.
 
 ### P3 · Natural language demonstration
 

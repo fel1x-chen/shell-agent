@@ -12,6 +12,7 @@ services:
       - data:/var/lib/mysql
       - ../platform/api/migrations/001_review.sql:/docker-entrypoint-initdb.d/001_review.sql:ro
       - ../platform/api/fixtures/seed.sql:/docker-entrypoint-initdb.d/002_seed.sql:ro
+      - ../platform/api/migrations/002_runner.sql:/docker-entrypoint-initdb.d/003_runner.sql:ro
     healthcheck:
       test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u shell_team shell_team -e "SELECT 1 FROM workspaces LIMIT 1"']
       interval: 3s
@@ -29,7 +30,6 @@ services:
     environment:
       GIN_MODE: release
       TEAM_ISSUER: shell-team-dev
-      TEAM_AUDIENCE: shell-team
       TEAM_PUBLIC_KEY: /issuer.pem
       MYSQL_ADDR: mysql:3306
       MYSQL_DATABASE: shell_team

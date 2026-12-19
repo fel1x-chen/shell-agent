@@ -1,6 +1,6 @@
 # Team review CLI
 
-Use Python 3.10+ from the repository root. P1 accepts the [fixed log-count proposal](../contracts/log-count.json) and records decisions without launching commands.
+Use Python 3.10+ from the repository root. The `logs` workspace accepts the [fixed log-count proposal](../contracts/log-count.json) and records decisions without launching commands. The `count` workspace uses the [Linux worker](../../deploy/README.md#linux-worker) to prepare a real review. After approval, use `show RUN_ID` to inspect exit status, output and verification. The requester can use `cancel RUN_ID --revision 1` to stop a pending or running revision.
 
 Set `SHELL_TEAM_TOKEN` to the current user's access token. `SHELL_TEAM_URL` defaults to `http://127.0.0.1:8080`. Use an HTTPS origin without `/v1` for a remote API. The client refuses redirects.
 

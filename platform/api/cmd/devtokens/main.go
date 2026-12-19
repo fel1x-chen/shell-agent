@@ -46,7 +46,7 @@ func main() {
 		log.Fatal(err)
 	}
 	now := time.Now()
-	for _, name := range []string{"alice", "bob", "carol", "admin", "auditor", "mallory", "expired"} {
+	for _, name := range []string{"alice", "bob", "carol", "admin", "auditor", "mallory", "expired", "linux-01"} {
 		subject, expiry := name, now.Add(time.Hour)
 		if name == "expired" {
 			subject, expiry = "alice", now.Add(-time.Minute)
@@ -54,6 +54,9 @@ func main() {
 		claims := jwt.RegisteredClaims{
 			Subject: subject, Issuer: "shell-team-dev", Audience: jwt.ClaimStrings{"shell-team"},
 			ExpiresAt: jwt.NewNumericDate(expiry),
+		}
+		if name == "linux-01" {
+			claims.Audience = jwt.ClaimStrings{"shell-runner"}
 		}
 		token, err := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims).SignedString(key)
 		if err != nil {
