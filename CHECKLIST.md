@@ -2,7 +2,7 @@
 
 ## Current priority
 
-**Milestone 6.** Verify the [release candidate](docs/release-rc1.md) on GitHub, then complete owner acceptance. [Generation and review results](docs/field-evaluation.md) distinguish model errors from unavailable permissions.
+**Owner acceptance.** Try the [release candidate](docs/release-rc1.md) using the [desktop walkthrough](docs/usage.md#five-minute-desktop-acceptance). [Generation and review results](docs/field-evaluation.md) distinguish model errors from unavailable permissions.
 
 Work through the six milestones in order. Link passing evidence before checking an item. The [user guide](docs/usage.md) covers shipped behavior. The [architecture](docs/project-overview.md) defines scope and deferred features.
 
@@ -98,10 +98,10 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 - [x] Add a real [preview](docs/images/review-light.png) and [result](docs/images/result-dark.png). Verify [supported shells](docs/usage.md#running-other-programs) and permission descriptions. Repository About fields are managed separately by the owner.
 - [x] Restore the missing Windows Host program directory. Check [path and credential inheritance](tests/test_state.py) and the [clean Windows archive](docs/release-rc1.md#local-build-checks).
 - [x] Isolate the missing [PowerShell module cache path](https://github.com/fel1x-chen/shell-agent/actions/runs/50506843188/job/155842192168) and remove the temporary comparison. [Host credential and path check](tests/test_state.py)
-- [ ] Resolve the [Windows PowerShell cmdlet timeouts](https://github.com/fel1x-chen/shell-agent/actions/runs/50503522646) on both Python versions. Keep the actual command checks and the execution limit.
-- [ ] Refresh the GitHub landing page, contributor guidance, issue forms and regression checks. Verify the pushed revision.
-- [x] Test both desktop packages and installed CLIs as ordinary users. [Build checks, hashes and limits](docs/release-rc1.md) · [Command evaluation](docs/field-evaluation.md).
-- [ ] Verify that GitHub Actions provides both versioned desktop archives and their checksum files.
+- [x] Resolve all 14 [Windows PowerShell cmdlet timeouts](https://github.com/fel1x-chen/shell-agent/actions/runs/50503522646) on [Python 3.10](https://github.com/fel1x-chen/shell-agent/actions/runs/50507194942/job/155843279562) and [3.13](https://github.com/fel1x-chen/shell-agent/actions/runs/50507194942/job/155843279604) with the original commands and 10-second limit.
+- [x] Refresh the [GitHub landing page](README.md), [contributor guidance](CONTRIBUTING.md), [issue forms](.github/ISSUE_TEMPLATE) and [regression checks](https://github.com/fel1x-chen/shell-agent/actions/runs/50507194942).
+- [x] Test both desktop packages and installed CLIs as ordinary users at `e9d2660`. [Build checks, hashes and limits](docs/release-rc1.md) · [Command evaluation](docs/field-evaluation.md).
+- [x] Verify the versioned Windows and Linux desktop archives and checksum uploads in [GitHub Actions](https://github.com/fel1x-chen/shell-agent/actions/runs/50507194942).
 
 **V2.0 stopping point:** Close the six milestones and owner acceptance, then prioritize maintenance and security fixes. Keep the existing TCP, ZIP, CSV and HTTPS examples. General desktop automation and additional business-specific tools are outside this release.
 

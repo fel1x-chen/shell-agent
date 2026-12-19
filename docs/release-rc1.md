@@ -1,6 +1,6 @@
 # Shell Agent 2.0.0rc1
 
-This is an unsigned release candidate for Windows and Linux. [Application source](https://github.com/fel1x-chen/shell-agent/tree/a702dea) · [Command evaluation](field-evaluation.md) · [Known limits](security-model.md)
+This is an unsigned release candidate for Windows and Linux. [Application source](https://github.com/fel1x-chen/shell-agent/tree/e9d2660) · [Command evaluation](field-evaluation.md) · [Known limits](security-model.md)
 
 ## Try the desktop app
 
@@ -40,14 +40,18 @@ Checksums detect changed downloads. The Windows package has no trusted publisher
 
 The Windows 11 build used Python 3.13.15. The Linux build used Python 3.11.18 on Debian 12 in a container. On both systems the test installed the package, ran the CLI from outside the checkout, approved a Git version check, extracted the desktop archive and opened its main window offscreen. The Linux container ran as UID 65534. A separate Windows layout check used native fonts at 150% scaling.
 
-| Local archive and application revision | Bytes | SHA-256 |
+| Local archive built from `e9d2660` | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `ShellAgent-2.0.0rc1-windows.zip` · `a702dea` | 49,230,703 | `4f532a3422206dc365307105f06cdcc2a8e4506562451fa5b7a220efa6f249af` |
-| `ShellAgent-2.0.0rc1-linux.tar.gz` · `9773cab` | 75,849,935 | `b337d1fbc92d1eaf56de0841d09ec78ed27f4d0c45560827a9f959378f50851c` |
+| `ShellAgent-2.0.0rc1-windows.zip` | 49,230,917 | `6f91f696553cb2bfada28e09f3050b00a5d0747e292b8d8e4626be2a5e8cfad3` |
+| `ShellAgent-2.0.0rc1-linux.tar.gz` | 75,850,722 | `ace9548eed58abad867d5ba454436bd1877622d7b7679cc64f77549133372b50` |
 
-The Windows rebuild passes `ProgramFiles` to Host commands so Windows PowerShell can expand its module directory. CI builds have their own hashes. See [the workflow](../.github/workflows/cli.yml) and [test instructions](../CONTRIBUTING.md).
+At `e9d2660`, Windows passed 234 tests and skipped two Linux checks. Linux passed 230 and skipped six Windows checks. Both runs included native isolation. Each platform passed 43 fixed command launches and four no-launch controls. The [field report](field-evaluation.md) scores generation separately at `9773cab` and records the remaining errors.
 
-At `9773cab`, Windows passed 234 tests and skipped two Linux checks. Linux passed 230 and skipped six Windows checks. Both runs included native isolation. Each platform passed 43 fixed command launches plus four no-launch controls. Hosted CI leaves the native backends off. The [field report](field-evaluation.md) separately scores generated commands and records the remaining errors.
+## GitHub Actions
+
+[All four jobs passed](https://github.com/fel1x-chen/shell-agent/actions/runs/50507194942) on Windows and Ubuntu with Python 3.10 and 3.13. Each 3.13 job opened the extracted desktop application and uploaded the archive and its own checksum. Hosted tests omit native isolation. See [the workflow](../.github/workflows/cli.yml) and [test instructions](../CONTRIBUTING.md).
+
+Windows Host commands now preserve `ProgramFiles` and the configured [PowerShell module cache path](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables?view=powershell-5.1). A [runner comparison](https://github.com/fel1x-chen/shell-agent/actions/runs/50506843188/job/155842192168) measured 24.7 seconds for a file read and hash without the configured cache and 0.44 seconds with it. All 14 previously failing cases passed under the original 10-second limit.
 
 ## Limits
 
