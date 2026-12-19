@@ -2,7 +2,7 @@
 
 Use synthetic data on a development machine. The standalone desktop and CLI need none of these services. This demo uses a local issuer and plain HTTP on loopback. It does not configure production identity or TLS.
 
-From the repository root, use Go 1.25+, Python 3.10+ and Docker Compose with Linux containers.
+From the repository root, use Go 1.26+, Python 3.10+ and Docker Compose with Linux containers.
 
 ```sh
 go -C platform/api run ./cmd/devtokens ../../deploy/.local
@@ -68,6 +68,12 @@ SHELL_TEAM_LIVE=1 SHELL_TEAM_PLAN_TEST=1 PYTHONPATH=src:platform/runner python3 
 
 The tests run the HTTP services, approvals and real isolated processes. They measure workflow behavior with known proposals. They do not measure model accuracy. Use the same Compose files when stopping the services.
 
+## Local monitoring
+
+Add `-f deploy/monitoring.yaml` to the Compose command. [Grafana](http://127.0.0.1:13000/d/shell-team) provides anonymous local viewing. [Prometheus](http://127.0.0.1:19090/alerts) evaluates rules every five seconds. The API serves metrics on a separate container port. These time series contain aggregate counters and durations without project, user, run or command labels.
+
+The worker delay alert tracks unexpired approved commands waiting more than 15 seconds for a claim. An unresolved claim older than 30 seconds raises the unknown outcome alert. Planner errors trigger a one-minute alert. To exercise all three, run `SHELL_TEAM_MONITOR_TEST=1 python platform/tests/test_monitoring.py -v` against a clean fixture deployment with no background worker.
+
 ## Retention
 
 Run [the retention query](../platform/api/retention.sql) daily in a fresh MySQL session. The database does not schedule it automatically. It clears arguments, review payloads and captured output for eligible revisions at least 24 hours after their last event. Active preparation and execution are preserved. The audit keeps revision digests, identities, decisions and outcomes. A late report can resolve an unknown attempt only until cleanup.
@@ -88,7 +94,7 @@ On the ordinary-user Linux worker install the optional queue client in the activ
 ```sh
 python3 -m pip install -r platform/runner/requirements.txt
 export SHELL_TEAM_AMQP_URL="$(cut -d= -f2- deploy/.local/worker.env)"
-PYTHONPATH=src python3 platform/runner/worker.py --snapshot "$SNAPSHOT"
+PYTHONPATH=src python3 platform/runner/worker.py --snapshot "$snapshot"
 ```
 
 The worker polls for preparation. A queue message carries a run ID and revision. Before launching, the worker reads its assignment and claims it through the API. A disconnect may deliver a message again. An existing claim prevents a second launch. The worker stops after repeated connection failures. Check its status before restarting.

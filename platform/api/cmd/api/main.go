@@ -78,6 +78,11 @@ func main() {
 	}
 	team.Register(router.Group("/v1", auth.Users(key, issuer, "shell-team")), db, planner)
 	team.RegisterRunner(router.Group("/v1/runner", auth.Users(key, issuer, "shell-runner")), db)
+	if addr := os.Getenv("TEAM_METRICS_ADDR"); addr != "" {
+		metrics := &http.Server{Addr: addr, Handler: team.Metrics(db),
+			ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
+		go func() { log.Fatal(metrics.ListenAndServe()) }()
+	}
 	server := &http.Server{
 		Addr: ":8080", Handler: http.MaxBytesHandler(router, 64<<10),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,

@@ -21,6 +21,8 @@ ANSWERS = {
 
 def reply(request):
     task = json.loads(json.loads(request.content)["messages"][-1]["content"])
+    if task["text"] == "Simulate a provider timeout.":
+        raise httpx.ReadTimeout("Fixture timeout", request=request)
     answer = ANSWERS.get(task["text"], {"operation": "unsupported", "message": "Outside the test fixture."})
     message = {"role": "assistant", "content": json.dumps(answer)}
     return httpx.Response(200, json={"choices": [{"message": message}]})

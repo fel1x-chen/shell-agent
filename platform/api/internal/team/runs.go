@@ -130,8 +130,10 @@ func (q *request) submit(db *sql.DB, planner Planner) (any, error) {
 		}
 		answer, err := planner.plan(q.ctx, project, p.Workspace, text)
 		if err != nil {
+			failedPlans.Add(1)
 			return nil, err
 		}
+		plans.Add(1)
 		if answer.Operation != "command" {
 			return answer, nil
 		}

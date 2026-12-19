@@ -1,0 +1,82 @@
+{
+  "uid": "shell-team",
+  "title": "Shell Agent · Team operations",
+  "description": "Live approval backlog, uncertain outcomes and planning activity on the local pilot.",
+  "schemaVersion": 40,
+  "editable": false,
+  "refresh": "5s",
+  "time": {"from": "now-15m", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Oldest approval awaiting a worker",
+      "description": "Check the worker and queue if this stays above 15 seconds.",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 7},
+      "datasource": {"type": "prometheus", "uid": "shell-prometheus"},
+      "targets": [
+        {"refId": "A", "expr": "shell_team_oldest_queued_seconds", "instant": true, "range": false}
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 0,
+          "color": {"mode": "thresholds"},
+          "thresholds": {"mode": "absolute", "steps": [
+            {"color": "green", "value": null},
+            {"color": "orange", "value": 15}
+          ]}
+        },
+        "overrides": []
+      },
+      "options": {"textMode": "value", "colorMode": "value", "graphMode": "none"}
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Unknown outcomes",
+      "description": "Look for evidence from the original worker before retrying.",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 7},
+      "datasource": {"type": "prometheus", "uid": "shell-prometheus"},
+      "targets": [
+        {"refId": "A", "expr": "shell_team_unknown_outcomes", "instant": true, "range": false}
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "color": {"mode": "thresholds"},
+          "thresholds": {"mode": "absolute", "steps": [
+            {"color": "green", "value": null},
+            {"color": "red", "value": 1}
+          ]}
+        },
+        "overrides": []
+      },
+      "options": {"textMode": "value", "colorMode": "value", "graphMode": "none"}
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Planning requests per minute",
+      "description": "One-minute rates estimated from planner request counters. Direct commands skip planning.",
+      "gridPos": {"x": 0, "y": 7, "w": 24, "h": 10},
+      "datasource": {"type": "prometheus", "uid": "shell-prometheus"},
+      "targets": [
+        {"refId": "A", "expr": "sum by (outcome) (rate(shell_team_planner_requests_total[1m])) * 60", "legendFormat": "{{outcome}}"}
+      ],
+      "fieldConfig": {
+        "defaults": {"min": 0, "custom": {"fillOpacity": 10, "lineWidth": 2}},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "failure"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "success"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "green"}}]
+          }
+        ]
+      }
+    }
+  ]
+}

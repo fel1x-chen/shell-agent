@@ -1,0 +1,19 @@
+groups:
+  - name: shell-team
+    rules:
+      - alert: ShellTeamWorkerDelayed
+        expr: shell_team_oldest_queued_seconds > 15
+        for: 5s
+        annotations:
+          summary: "An approved run is waiting for a worker"
+          description: "Check worker availability and broker delivery before the approval expires."
+      - alert: ShellTeamOutcomeUnknown
+        expr: shell_team_unknown_outcomes > 0
+        annotations:
+          summary: "A launch has no confirmed outcome"
+          description: "Reconcile the original attempt with the worker before considering another run."
+      - alert: ShellTeamPlannerFailure
+        expr: increase(shell_team_planner_requests_total{outcome="failure"}[1m]) > 0
+        annotations:
+          summary: "A planning request failed in the past minute"
+          description: "Check the planner and provider. Direct reviews remain available."

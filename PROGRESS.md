@@ -2,6 +2,8 @@
 
 ## 2026-12-20
 
+P5 [monitoring](deploy/monitoring.yaml) passed a [69-second drill](platform/tests/test_monitoring.py). A missing worker, overdue report and synthetic provider timeout triggered and cleared three alerts. The internal-only Docker network prevented host access to loopback ports. A dedicated bridge restored local read-only Grafana. [First proposals](docs/evaluation-results/team-pilot/first.jsonl) at `78451ee` matched 11/12. Eight commands passed the [three-input replay](docs/evaluation-results/team-pilot/first-results.jsonl). A request to write a file was silently reduced to printing.
+
 P5 froze [12 independent bilingual prompts](platform/bench/prompts.json) before provider calls. [The collector](platform/bench/proposals.py) separates model responses from execution. Eight requests have a known count, two need clarification and two are outside scope.
 
 P5 `platform/api/retention.sql` removed old raw arguments, review bytes and streams on a fresh MySQL 8.4 volume. [Two retention tests](platform/tests/test_retention.py) kept redacted decisions and rejected late restoration. `platform/client/client.py` reports expired payloads. [Eight API cases](platform/tests/test_team.py) passed including the new reviewer-only inbox.
