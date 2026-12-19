@@ -2,6 +2,8 @@
 
 ## 2026-12-20
 
+- P3 `platform/planner/`, `platform/api/internal/team/planner.go` and `platform/client/` passed [three live workflow tests](platform/tests/test_planning.py) with a simulated provider. English and Chinese requests produced verified counts. A declined Bash proposal needed new approval after revision. Stopping FastAPI returned 503 for text while direct commands still ran. The planner never receives raw log data.
+
 - P2 `platform/runner/{worker,engine}.py` and `platform/api/internal/team/` passed [eight API cases](platform/tests/test_runner_api.py) and [four live tests](platform/tests/test_live_runner.py). Revoking a reviewer grant and expiring a review independently prevented claim. Dropping a report produced an unknown outcome after 30 seconds. Late evidence closed the original attempt. Linux reaps cancelled descendants asynchronously.
 
 - [P1](deploy/README.md) passed seven CLI and HTTP checks against Go/Gin and MySQL 8.4 in Compose, including a decision race with one success and one conflict. `platform/api/` verifies signed user tokens, checks project grants and commits decisions with audit events. The JWT library returns a generic public key, narrowed after Ed25519 parsing. `platform/client/` passed six tests. The seeded `logs` review uses a synthetic executable hash and cannot launch.

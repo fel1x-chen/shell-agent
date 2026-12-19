@@ -1,0 +1,8 @@
+services:
+  planner:
+    command: ["python", "-B", "-m", "uvicorn", "--app-dir", "/app/platform/planner", "fixture:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    environment:
+      TEAM_PLANNER_API_KEY: ""
+    volumes:
+      - ../platform/planner/fixture.py:/app/platform/planner/fixture.py:ro
+      - ../platform/contracts/log-count.json:/app/platform/contracts/log-count.json:ro

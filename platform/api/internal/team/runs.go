@@ -93,7 +93,7 @@ func digest(data []byte) string {
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
-func (q *request) submit() (any, error) {
+func (q *request) submit(db *sql.DB, planner Planner) (any, error) {
 	project := q.c.Param("project")
 	key := q.c.GetHeader("Idempotency-Key")
 	var p proposal
@@ -106,10 +106,52 @@ func (q *request) submit() (any, error) {
 		return nil, err
 	}
 	hash := digest(payload)
+	lookup := func(q *request) (any, error) { return q.prior(project, key, hash) }
+	if p.Text != nil {
+		var text string
+		if p.Argv != nil || p.Workspace != "count" || project != "support" ||
+			json.Unmarshal(p.Text, &text) != nil || strings.TrimSpace(text) == "" ||
+			strings.ContainsRune(text, 0) || len([]rune(text)) > 4096 {
+			return nil, badInput
+		}
+		// Avoid keeping a transaction open across a model call. Check grants again at insert.
+		if previous, err := q.execute(db, lookup); err != nil || previous != nil {
+			return previous, err
+		}
+		answer, err := planner.plan(q.ctx, project, p.Workspace, text)
+		if err != nil {
+			return nil, err
+		}
+		if answer.Operation != "command" {
+			return answer, nil
+		}
+		p.Text, p.Argv = nil, answer.Argv
+	}
+	return q.execute(db, func(q *request) (any, error) {
+		if previous, err := lookup(q); err != nil || previous != nil {
+			return previous, err
+		}
+		if !p.supported() || (p.Workspace == "count" && project != "support") {
+			return nil, badInput
+		}
+		r := &run{ID: newID(), Project: project, Requester: q.actor,
+			Revision: 1, State: p.initialState(), workspace: p.Workspace}
+		_, err := q.tx.ExecContext(q.ctx, `
+			INSERT INTO runs (id, project_id, workspace_id, requester_id, idempotency_key, request_sha256,
+			                  revision, status, event_sequence)
+			VALUES (?, ?, ?, ?, ?, ?, 1, ?, 1)`, r.ID, project, p.Workspace, q.actor, key, hash, r.State)
+		if err != nil {
+			return nil, err
+		}
+		q.status = http.StatusCreated
+		return q.newRevision(r, p, "submitted")
+	})
+}
 
+func (q *request) prior(project, key, hash string) (any, error) {
 	// Serialize retries for this requester before looking up or inserting a key.
 	var allowed int
-	err = q.tx.QueryRowContext(q.ctx, `
+	err := q.tx.QueryRowContext(q.ctx, `
 		SELECT 1 FROM project_members
 		WHERE project_id=? AND user_id=? AND role='requester' FOR UPDATE`, project, q.actor).Scan(&allowed)
 	if err == sql.ErrNoRows {
@@ -132,21 +174,7 @@ func (q *request) submit() (any, error) {
 	if err != sql.ErrNoRows {
 		return nil, err
 	}
-	if !p.supported() || (p.Workspace == "count" && project != "support") {
-		return nil, badInput
-	}
-
-	r := &run{ID: newID(), Project: project, Requester: q.actor,
-		Revision: 1, State: p.initialState(), workspace: p.Workspace}
-	_, err = q.tx.ExecContext(q.ctx, `
-		INSERT INTO runs (id, project_id, workspace_id, requester_id, idempotency_key, request_sha256,
-		                  revision, status, event_sequence)
-		VALUES (?, ?, ?, ?, ?, ?, 1, ?, 1)`, r.ID, project, p.Workspace, q.actor, key, hash, r.State)
-	if err != nil {
-		return nil, err
-	}
-	q.status = http.StatusCreated
-	return q.newRevision(r, p, "submitted")
+	return nil, nil
 }
 
 func (q *request) newRevision(r *run, p proposal, event string) (any, error) {

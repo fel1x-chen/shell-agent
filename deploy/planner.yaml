@@ -1,0 +1,23 @@
+services:
+  api:
+    environment:
+      TEAM_PLANNER_URL: http://planner:8000/plan
+    env_file: ./.local/planner.env
+
+  planner:
+    build:
+      context: ..
+      dockerfile: platform/planner/Dockerfile
+    env_file: ./.local/planner.env
+    environment:
+      TEAM_PLANNER_PROVIDER: ${TEAM_PLANNER_PROVIDER:-deepseek}
+      TEAM_PLANNER_MODEL: ${TEAM_PLANNER_MODEL:-}
+      TEAM_PLANNER_API_KEY: ${TEAM_PLANNER_API_KEY:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "python", "-B", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 20

@@ -34,26 +34,30 @@ var (
 
 type operation func(*request) (any, error)
 
-func transaction(db *sql.DB) func(operation) gin.HandlerFunc {
-	return func(action operation) gin.HandlerFunc {
-		return func(c *gin.Context) {
-			q := request{c: c, ctx: c.Request.Context(), actor: c.GetString("subject"), status: http.StatusOK}
-			result, err := q.execute(db, action)
-			if err == nil {
-				c.JSON(q.status, result)
-			} else if problem, ok := err.(failure); ok {
-				c.JSON(problem.status, gin.H{"error": problem.message})
-			} else {
-				c.Error(err)
-				c.JSON(500, gin.H{"error": "internal server error"})
-			}
+func serve(action operation) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		q := request{c: c, ctx: c.Request.Context(), actor: c.GetString("subject"), status: http.StatusOK}
+		result, err := action(&q)
+		if err == nil {
+			c.JSON(q.status, result)
+		} else if problem, ok := err.(failure); ok {
+			c.JSON(problem.status, gin.H{"error": problem.message})
+		} else {
+			c.Error(err)
+			c.JSON(500, gin.H{"error": "internal server error"})
 		}
 	}
 }
 
-func Register(v1 *gin.RouterGroup, db *sql.DB) {
+func transaction(db *sql.DB) func(operation) gin.HandlerFunc {
+	return func(action operation) gin.HandlerFunc {
+		return serve(func(q *request) (any, error) { return q.execute(db, action) })
+	}
+}
+
+func Register(v1 *gin.RouterGroup, db *sql.DB, planner Planner) {
 	handle := transaction(db)
-	v1.POST("/projects/:project/runs", handle((*request).submit))
+	v1.POST("/projects/:project/runs", serve(func(q *request) (any, error) { return q.submit(db, planner) }))
 	v1.GET("/runs/:run", handle((*request).inspect))
 	v1.POST("/runs/:run/revisions", handle((*request).revise))
 	v1.POST("/runs/:run/decisions", handle((*request).decide))

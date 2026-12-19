@@ -63,12 +63,13 @@ func main() {
 		c.Status(http.StatusOK)
 	})
 	issuer := required("TEAM_ISSUER")
-	team.Register(router.Group("/v1", auth.Users(key, issuer, "shell-team")), db)
+	planner := team.Planner{Endpoint: os.Getenv("TEAM_PLANNER_URL"), Token: os.Getenv("TEAM_PLANNER_TOKEN")}
+	team.Register(router.Group("/v1", auth.Users(key, issuer, "shell-team")), db, planner)
 	team.RegisterRunner(router.Group("/v1/runner", auth.Users(key, issuer, "shell-runner")), db)
 	server := &http.Server{
 		Addr: ":8080", Handler: http.MaxBytesHandler(router, 64<<10),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
-		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
+		WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second,
 	}
 	log.Fatal(server.ListenAndServe())
 }

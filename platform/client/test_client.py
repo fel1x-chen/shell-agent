@@ -13,6 +13,7 @@ import unittest
 CLI = Path(__file__).with_name("client.py")
 FIXTURES = CLI.parents[1] / "contracts" / "review.json"
 REVIEWS = json.loads(FIXTURES.read_text(encoding="utf-8"))["valid"]
+TASK = json.loads(FIXTURES.with_name("log-count.json").read_text(encoding="utf-8"))
 TOKEN = "synthetic-client-token"
 
 
@@ -74,13 +75,51 @@ class TestClient(unittest.TestCase):
         self.assertEqual(headers["Idempotency-Key"], "k1")
         self.assertEqual(body, {"workspace_id": "logs", "argv": argv})
 
+    def test_ask_sends_only_text_and_workspace(self):
+        self.api.status = 201
+        self.api.reply["state"] = "preparing"
+        for language, text in TASK["prompts"].items():
+            result = self.call("ask", "--project", "support", "--workspace", "count",
+                               "--key", language, text)
+            self.assertEqual(result, self.api.reply)
+            method, path, headers, body = self.api.requests[-1]
+            self.assertEqual((method, path), ("POST", "/v1/projects/support/runs"))
+            self.assertEqual(headers["Idempotency-Key"], language)
+            self.assertEqual(body, {"workspace_id": "count", "text": text})
+
+    def test_ask_returns_messages_without_fabricating_a_run(self):
+        args = ("ask", "--project", "support", "--workspace", "count", "--key", "k1", "Count lines")
+        for operation, message in (("clarify", "请指定文件。"), ("unsupported", "Outside this workspace.")):
+            self.api.reply = {"operation": operation, "message": message}
+            self.assertEqual(self.call(*args), self.api.reply)
+        self.api.reply = {"operation": "command", "argv": TASK["argv"]}
+        self.call(*args, error="Invalid planner response")
+        self.api.reply = {"run_id": "run-1", "revision": 1, "state": "unexpected"}
+        self.call(*args, error="Invalid run status")
+        self.assertEqual(len(self.api.requests), 4)
+
+    def test_revise_sends_literal_correction_at_explicit_revision(self):
+        args = ("revise", "run-1", "--workspace", "count")
+        self.call(*args, "--", *TASK["argv"], error="--revision")
+        self.api.reply.update(revision=2, state="preparing")
+        result = self.call(*args, "--revision", "1", "--", *TASK["argv"])
+        self.assertEqual(result, self.api.reply)
+        (method, path, headers, body), = self.api.requests
+        self.assertEqual((method, path), ("POST", "/v1/runs/run-1/revisions"))
+        self.assertNotIn("Idempotency-Key", headers)
+        self.assertEqual(body, {"revision": 1, "workspace_id": "count", "argv": TASK["argv"]})
+
+    def set_review(self, case):
+        spec = json.loads(case["review"])
+        self.api.reply.update(run_id=spec["run_id"], revision=spec["revision"],
+                              project_id=spec["project_id"], requester_id="alice",
+                              review_base64=b64encode(case["review"].encode()).decode(),
+                              review_sha256=case["review_sha256"])
+        return spec
+
     def test_show_verifies_then_displays_direct_and_script_argv(self):
         for case in REVIEWS:
-            spec = json.loads(case["review"])
-            self.api.reply.update(run_id=spec["run_id"], revision=spec["revision"],
-                                  project_id=spec["project_id"], requester_id="alice",
-                                  review_base64=b64encode(case["review"].encode()).decode(),
-                                  review_sha256=case["review_sha256"])
+            spec = self.set_review(case)
             reply = self.call("show", spec["run_id"])
             self.assertEqual(reply["argv"], case["argv"])
             self.assertEqual(reply["review_sha256"], case["review_sha256"])
@@ -90,19 +129,48 @@ class TestClient(unittest.TestCase):
 
     def test_show_rejects_invalid_bytes_and_mismatched_identity(self):
         raw = REVIEWS[0]["review"].encode()
-        original = dict(self.api.reply, project_id="support", requester_id="alice",
-                        review_base64=b64encode(raw).decode(), review_sha256=REVIEWS[0]["review_sha256"])
+        self.set_review(REVIEWS[0])
+        original = self.api.reply
         for change in ({"review_base64": "!" + original["review_base64"]},
                        {"review_sha256": REVIEWS[1]["review_sha256"]},
                        {"review_base64": b64encode(raw + b"\n").decode(),
                         "review_sha256": sha256(raw + b"\n").hexdigest()}):
             self.api.reply = original | change
             self.call("show", "run-1", error="Review verification failed")
-        for change in ({"revision": True}, {"revision": 2}, {"run_id": "other"}, {"project_id": "other"}):
+        for change in ({"revision": True}, {"revision": 2}, {"run_id": "other"},
+                       {"project_id": "other"}, {"state": "unexpected"}):
             self.api.reply = original | change
             self.call("show", "run-1", error="do not match")
         self.api.reply = original
         self.call("show", "other", error="do not match")
+
+    def test_show_distinguishes_verification_from_zero_exit(self):
+        self.set_review(REVIEWS[0])
+        self.api.reply["state"] = "outcome_unknown"
+        self.assertNotIn("result", self.call("show", "run-1"))
+        self.api.reply["state"] = "exited"
+        for output, verification in (("3\n", "passed"), ("4\n", "failed")):
+            self.api.reply["result"] = {
+                "outcome": "exited", "exit_code": 0, "verification": verification,
+                "truncated": False, "stdout_base64": b64encode(output.encode()).decode(),
+                "stderr_base64": "", "extra": TOKEN,
+            }
+            self.assertEqual(self.call("show", "run-1")["result"], {
+                "outcome": "exited", "exit_code": 0, "verification": verification,
+                "truncated": False, "stdout": output, "stderr": "",
+            })
+        self.api.reply["result"]["verification"] = "unexpected"
+        self.call("show", "run-1", error="Invalid run evidence")
+
+    def test_cancel_uses_current_revision_before_or_after_claim(self):
+        self.api.reply["state"] = "preparing"
+        self.assertEqual(self.call("show", "run-1"), self.api.reply)
+        for state in ("cancelled", "cancelling"):
+            self.api.reply["state"] = state
+            result = self.call("cancel", "run-1", "--revision", "1")
+            self.assertEqual(result, self.api.reply)
+            method, path, _, body = self.api.requests[-1]
+            self.assertEqual((method, path, body), ("POST", "/v1/runs/run-1/cancel", {"revision": 1}))
 
     def test_decide_requires_explicit_review_and_never_fetches_latest(self):
         digest = REVIEWS[1]["review_sha256"]
@@ -121,9 +189,11 @@ class TestClient(unittest.TestCase):
             self.assertEqual((method, path), ("POST", "/v1/runs/run-1/decisions"))
             self.assertEqual(body, {"revision": 2, "decision": decision, "review_sha256": digest})
 
-    def test_events(self):
-        self.api.reply = {"events": [{"sequence": 1, "actor": "alice"}]}
-        self.assertEqual(self.call("events", "run-1"), self.api.reply)
+    def test_events_show_only_audit_fields(self):
+        event = {"sequence": 1, "actor_id": "linux-01", "event": "reported", "revision": 2,
+                 "outcome": "exited", "verification": "passed", "review_sha256": REVIEWS[1]["review_sha256"]}
+        self.api.reply = {"events": [{**event, "text": TOKEN, "argv": TASK["argv"], "stdout": "3\n"}]}
+        self.assertEqual(self.call("events", "run-1"), {"events": [event]})
         self.assertEqual(self.api.requests[0][:2], ("GET", "/v1/runs/run-1/events"))
 
     def test_no_token_disclosure_or_redirects(self):

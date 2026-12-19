@@ -1,6 +1,6 @@
 # Team command contract
 
-The [local team demo](../../deploy/README.md) implements fixed reviews and a separate read-only Linux worker. Text input is planned for P3.
+The [local team demo](../../deploy/README.md) implements fixed reviews, a read-only Linux worker and an optional planner. Text submissions can also return 200 with `operation` set to `clarify` or `unsupported` and a `message`. Neither response creates a run.
 
 ## Request and review
 

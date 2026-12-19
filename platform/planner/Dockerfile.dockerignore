@@ -1,0 +1,6 @@
+**
+!src/shell_agent/__init__.py
+!src/shell_agent/providers.py
+!src/shell_agent/retrieval.py
+!platform/planner/requirements.txt
+!platform/planner/service.py

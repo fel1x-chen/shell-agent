@@ -46,6 +46,7 @@ func main() {
 		log.Fatal(err)
 	}
 	now := time.Now()
+	write("planner.env", []byte("TEAM_PLANNER_TOKEN="+rand.Text()+"\n"))
 	for _, name := range []string{"alice", "bob", "carol", "admin", "auditor", "mallory", "expired", "linux-01"} {
 		subject, expiry := name, now.Add(time.Hour)
 		if name == "expired" {

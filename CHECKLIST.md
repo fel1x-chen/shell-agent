@@ -4,7 +4,7 @@
 
 **V2.0** · Complete the [desktop walkthrough](docs/usage.md#five-minute-desktop-acceptance) and [remaining owner checks](#previous-candidate-and-outstanding-acceptance).
 
-**Team platform** · P0–P2 passed locally. Next is [P3 natural language](#p3--natural-language-demonstration). [Architecture, timeline and evaluation](docs/platform-roadmap.md)
+**Team platform** · P0–P3 passed locally with a simulated model. Next is [P4 asynchronous delivery and limits](#p4--asynchronous-delivery-and-limits). [Architecture, timeline and evaluation](docs/platform-roadmap.md)
 
 ### Desktop feedback since the [release candidate](docs/release-rc1.md)
 
@@ -155,9 +155,9 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 
 ### P3 · Natural language demonstration
 
-- [ ] Expose structured proposals and clarification through FastAPI. Use runner capabilities, approved references and project metadata. Keep execution authority out of the planner.
-- [ ] Route direct and generated proposals through the same review contract. Verify direct input produces zero model calls even when planning is offline.
-- [ ] Demonstrate the bilingual task with two users, a declined revision, a corrected proposal, a verified result and an auditor view. Confirm no instruction from a log can authorize work.
+- [x] Expose [FastAPI proposals and clarification](platform/planner/service.py). Supply approved tool names, reference material and workspace metadata. [Check the plan boundary](platform/api/internal/team/planner_test.go).
+- [x] Route direct and generated proposals through the [same review](platform/api/internal/team/runs.go). [Stop the planner](PROGRESS.md#2026-12-20) and verify direct execution stays available.
+- [x] Demonstrate the [bilingual task, declined revision, correction, fresh approval and audit view](platform/tests/test_planning.py) against a [simulated provider](platform/planner/fixture.py) and live Linux worker. Keep log instructions outside the approval path.
 
 ### P4 · Asynchronous delivery and limits
 
