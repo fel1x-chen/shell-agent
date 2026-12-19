@@ -6,26 +6,26 @@ import os
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic_core import PydanticCustomError
 
 from .listeners import pinned_workspace
 from .log_archive import local_file, source_identity
-from .output_files import OutputFile
+from .output_files import WorkspaceFilePath
 from .workspace_files import open_readonly
 
 
 class CsvProjection(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    source: str
-    destination: str
+    source: WorkspaceFilePath
+    destination: WorkspaceFilePath
     columns: list[str] = Field(min_length=1, max_length=64)
 
     @model_validator(mode="after")
     def validate_selection(self):
-        for name in (self.source, self.destination):
-            if OutputFile(path=name).path != name or "/" in name or Path(name).suffix.lower() != ".csv":
-                raise ValueError("Name a CSV file in the workspace root.")
-        if self.source.casefold() == self.destination.casefold():
-            raise ValueError("Choose a new output file.")
+        if self.source.casefold() == self.destination.casefold() or any(
+            "/" in name or Path(name).suffix.lower() != ".csv" for name in (self.source, self.destination)
+        ):
+            raise PydanticCustomError("invalid_csv_path", "Name two distinct CSV files in the workspace root.")
         if len(set(self.columns)) != len(self.columns) or not all(self.columns):
             raise ValueError("Choose distinct, nonempty column names.")
         return self

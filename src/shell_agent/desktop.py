@@ -29,7 +29,7 @@ from .providers import CREDENTIAL_ERRORS, PROVIDERS, provider_error, select_mode
 from .sandbox import IsolationUnavailable
 from .state import State
 from .workspace_changes import format_changes
-from .tasks import (ReviewPreview, export_filename_valid, natural_task, prepare_isolation,
+from .tasks import (FILE_PLAN_ERRORS, ReviewPreview, export_filename_valid, natural_task, prepare_isolation,
                     report_filename_valid, run_command, sandbox_backend)
 
 
@@ -465,6 +465,7 @@ def failure_summary(run, t=str):
         return t("The app closed before recording the result. Inspect the workspace before running this again.")
     if run["phase"] in {"invalid", "clarification_required", "stopped"}:
         return t({
+            **FILE_PLAN_ERRORS,
             "sandbox_output_exists": "The sandbox output destination already exists. Choose a new filename.",
             "invalid_sandbox_output": "Choose a new .txt, .md, .json, .csv or .log filename and use isolated execution.",
             "host_scope_required": "The isolated command cannot access this location on your computer. Review the target and permissions.",
@@ -537,6 +538,8 @@ def file_excerpt(action, payload, t):
 def result_heading(run, t):
     phase = run["phase"]
     event = run["events"][-1]["event"]
+    if event == "csv_destination_exists":
+        return "warning", t("CSV already exists")
     if phase == "completed":
         if event == "exited":
             return "success", t("Command finished · exit 0")

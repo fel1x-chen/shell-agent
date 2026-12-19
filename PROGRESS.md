@@ -2,12 +2,12 @@
 
 ## 2026-12-20
 
+- `src/shell_agent/{output_files,csv_projection,planner,tasks,chat}.py` normalize workspace-local paths and reject conflicting CSV targets. `desktop.py` and `desktop_text.py` distinguish invalid paths from existing files. The [Chinese replay](tests/test_desktop.py) used fixed replies. A run across a translation edit failed. The stable Windows build passed 237/245 with eight skips and extracted startup. Linux passed 239/245 with six skips after installing the package and including the guides and `scripts/command_trials.py` in the VM.
+
 - [P0 contracts](platform/contracts/README.md) and `.github/workflows/cli.yml` pair `platform/api/internal/review/` with `platform/runner/review.py`. Go 1.27.5 and Python 3.11/3.13 agreed on six reviews and rejected 20 malformed documents and five reused digests. The API is specified only.
 - `platform/runner/probe.py` ran `platform/contracts/log-count.json` as an ordinary user in disposable Debian 12 under WSL2. The host container lacked nested isolation. On WSL2, awk resolved to mawk and returned 3, 0 and 0. [Read, write, network and missing-launcher checks](platform/contracts/README.md#reproduce-p0) passed.
 
 - `docs/platform-roadmap.md` proposes team approval and a dedicated Linux runner. `CHECKLIST.md` separates P0–P5 from V2 acceptance. `README.md` and `docs/project-overview.md` link the proposal. The local PID-based recovery and planner OS detection require explicit runner identity and launch claims before remote use. No service was deployed.
-
-- CSV walkthrough follow-up in `CHECKLIST.md`. The saved rows matched the source. In `src/shell_agent/planner.py`, an absolute destination reproduced both path errors before the existing-file check in `tasks.py`. The original model path was not logged.
 
 - Windows passed 240 of 242 tests with two Linux-only skips. The offline Linux container passed 230 with 12 platform or isolation skips. All 45 desktop tests passed on each system after the final wording change. On Windows, selecting **View run details** reopened the original Git result without another launch.
 - Both desktop bundles passed extraction, launch and SHA-256 checks. `README.md` and `docs/usage.md` link native Windows screenshots in `docs/images/`. The four startup examples fill drafts without contacting a model.

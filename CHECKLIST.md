@@ -2,14 +2,13 @@
 
 ## Current priority
 
-**V2.0** · Resolve the repeated CSV request below, then complete the [desktop walkthrough](docs/usage.md#five-minute-desktop-acceptance) and [remaining acceptance checks](#previous-candidate-and-outstanding-acceptance).
+**V2.0** · Complete the [desktop walkthrough](docs/usage.md#five-minute-desktop-acceptance) and [remaining owner checks](#previous-candidate-and-outstanding-acceptance).
 
 **Team platform** · P0 passed locally. Next is [P1 team review without execution](#p1--team-review-without-execution). [Architecture, timeline and evaluation](docs/platform-roadmap.md)
 
 ### Desktop feedback since the [release candidate](docs/release-rc1.md)
 
-- [ ] Retest a repeated CSV request after clarification. Distinguish invalid plan paths from existing output files in the desktop explanation.
-
+- [x] Retest a repeated CSV request after clarification. Distinguish invalid file paths from existing destinations and preserve the original files. [Chinese desktop replay](tests/test_desktop.py) · [Workspace and destination checks](tests/test_output_files.py)
 - [x] Show the actual command or task result in the originating conversation with a link to its run. Check output, refusals, failed verification and session changes without sending results to the model. [Desktop tests](tests/test_desktop.py)
 - [x] Provide consistent Chinese desktop controls, permission explanations and next steps. Preserve English, explicit Host selection, one-time approval and separate file review. [Desktop tests](tests/test_desktop.py)
 - [x] Improve type size, contrast and full history labels. Inspect both themes and compact layouts with long Chinese and English text. [Desktop tests](tests/test_desktop.py)

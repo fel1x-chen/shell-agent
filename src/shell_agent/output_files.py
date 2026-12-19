@@ -5,35 +5,44 @@ import ntpath
 import os
 from pathlib import Path, PureWindowsPath
 import re
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic_core import PydanticCustomError
 
 from .listeners import pinned_workspace
 from .log_archive import local_file, source_identity
 from .workspace_files import open_readonly
 
 
+def workspace_file_path(value, info):
+    workspace = (info.context or {}).get("workspace")
+    native = Path(value)
+    if workspace is not None and native.is_absolute() and native.is_relative_to(workspace):
+        path = native.relative_to(workspace).as_posix()
+    else:
+        path = value.replace("\\", "/").removeprefix("./")
+    parts = path.split("/")
+    if PureWindowsPath(path).anchor or "\\" in path or value.endswith(("/", "\\")) or any(
+        part in {"", ".", ".."} or (ntpath.isreserved(part) if hasattr(ntpath, "isreserved")
+                                   else PureWindowsPath(part).is_reserved())
+        or part.endswith((" ", ".")) or any(c in '<>:"|?*' or not c.isprintable() for c in part)
+        for part in parts
+    ):
+        raise PydanticCustomError("invalid_workspace_path", "Use a relative file path inside the workspace.")
+    return path
+
+
+WorkspaceFilePath = Annotated[str, AfterValidator(workspace_file_path)]
+
+
 class OutputFile(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    path: str = Field(min_length=1)
+    path: WorkspaceFilePath
     contains: str | None = Field(default=None, min_length=1)
     equals: str | None = None
     tool_version: bool = False
     json_key: str | None = None
-
-    @field_validator("path")
-    @classmethod
-    def valid_path(cls, value):
-        path = value.replace("\\", "/").removeprefix("./")
-        parts = path.split("/")
-        if PureWindowsPath(path).anchor or any(
-            part in {"", ".", ".."} or (ntpath.isreserved(part) if hasattr(ntpath, "isreserved")
-                                       else PureWindowsPath(part).is_reserved())
-            or part.endswith((" ", ".")) or any(c in '<>:"|?*' or not c.isprintable() for c in part)
-            for part in parts
-        ):
-            raise ValueError("Use a relative output path inside the workspace.")
-        return path
 
     def check_content(self, stream, version):
         suffix = Path(self.path).suffix.casefold()
@@ -109,11 +118,17 @@ _RELATION = (
 _END_LITERAL = r"\s*(?=$|\.(?:\s|$)|[;,，。；\n]|\band\s+(?:create|write|export|save)\b|并(?:创建|写入|保存))"
 
 
-def user_file_checks(request, files):
+def path_reference(path, workspace):
+    prefix = r"\./"
+    if workspace is not None:
+        prefix += "|" + re.escape(Path(workspace).as_posix().rstrip("/") + "/")
+    pattern = "(?:" + prefix + ")?" + re.escape(path)
+    return pattern.replace("/", r"[\\/]") if os.name == "nt" else "(?-i:" + pattern + ")"
+
+
+def user_file_checks(request, files, workspace):
     for path, rule in files.items():
-        escaped = re.escape(path)
-        if os.name != "nt":
-            escaped = "(?-i:" + escaped + ")"
+        escaped = path_reference(path, workspace)
         name = r"""(?<![a-zA-Z0-9_./:-])["'`“]?""" + escaped + r"""["'`”]?(?![a-zA-Z0-9_/-]|\.[\w-])"""
         references = [name, name + r"\s*[.。]\s*(?:it\b|该文件|其内容)"]
         fields = {}
@@ -140,11 +155,11 @@ def user_file_checks(request, files):
         files[path] = rule.model_copy(update=fields)
 
 
-def declared_files(request, proposed, *, named_tool=False):
+def declared_files(request, proposed, *, named_tool=False, workspace=None):
     files = {}
     normalized_request = request.replace("\\", "/")
     for rule in proposed:
-        mention = r"(?<![A-Za-z0-9_./:-])(?:\./)?" + re.escape(rule.path) + r"(?![A-Za-z0-9_:/-]|\.[\w.-])"
+        mention = r"(?<![A-Za-z0-9_./:-])" + path_reference(rule.path, workspace) + r"(?![A-Za-z0-9_:/-]|\.[\w.-])"
         if not re.search(mention, normalized_request, re.I if os.name == "nt" else 0):
             raise ValueError("Name the output path in the task before verifying it.")
         files[rule.path] = OutputFile(path=rule.path)
@@ -156,7 +171,7 @@ def declared_files(request, proposed, *, named_tool=False):
                 path = match[match.lastindex]
                 if not Path(path).suffix:
                     break
-                candidate = OutputFile(path=path)
+                candidate = OutputFile.model_validate({"path": path}, context={"workspace": workspace})
                 path = candidate.path
                 rule = files.setdefault(path, candidate)
                 if named_tool and re.search(
@@ -164,7 +179,7 @@ def declared_files(request, proposed, *, named_tool=False):
                 ):
                     files[path] = rule.model_copy(update={"tool_version": True})
                 match = _NEXT_DESTINATION.match(clause, match.end())
-    user_file_checks(request, files)
+    user_file_checks(request, files, workspace)
     return list(files.values())
 
 

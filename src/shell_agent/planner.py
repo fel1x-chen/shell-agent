@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 
 from openai import OpenAI
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
 from .retrieval import add_references, planner_index, retrieve
 from .providers import DEEPSEEK_MODEL, Model, select_model
@@ -134,6 +135,10 @@ class TaskPlan(BaseModel):
             raise ValueError("Only fetch_https takes a download request.")
         if (self.operation == "project_csv") != (self.projection is not None):
             raise ValueError("Only project_csv takes a projection.")
+        if self.projection and self.output_files and not any(
+            Path(rule.path) == Path(self.projection.destination) for rule in self.output_files
+        ):
+            raise PydanticCustomError("csv_output_mismatch", "The CSV destination must be a declared output.")
         if self.diagnose_failure and self.operation != "command":
             raise ValueError("Only a command can request failure diagnosis.")
         if (self.operation == "compare") != (self.comparison is not None):
@@ -254,7 +259,7 @@ def choose_tool_command(key, model, request, evidence, clarifications=(), worksp
         payload["clarifications"] = clarifications
     messages = [{"role": "system", "content": instruction},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
-    choice = ToolCommandChoice.model_validate_json(model_content(key, model, messages))
+    choice = ToolCommandChoice.model_validate_json(model_content(key, model, messages), context={"workspace": workspace})
     if choice.operation == "clarify":
         if choice.arguments is not None:
             raise ValueError("A clarification cannot include command arguments.")
@@ -315,7 +320,8 @@ def plan_task(request: str, model: Model | str | None, *, previous=None, session
         'use compare kind env_keys with template on left and actual file on right. Never tail configuration '
         'files to inspect keys. Freeze every requested pair in criteria.comparisons on the first step, with the same kind, left and right fields. Use operations ["compare"]. For a read-only date/size preview use list with older_than_days. '
         "For selecting columns from one workspace CSV into a new CSV, use project_csv with projection "
-        "{source, destination, columns}. Preserve the requested column order. Name all required outputs. "
+        "{source, destination, columns}. Use bare .csv filenames in the workspace root. "
+        "Use the same destination in output_files. Preserve the requested column order. Name all required outputs. "
         "Ask for missing filenames or columns. Do not use project_csv for row filtering or aggregation. "
         "For a download use fetch_https with fetch={url,destination}. The user must give the exact public "
         "HTTPS URL and a new workspace text filename. Ask for either if missing. For download then project, "
@@ -506,7 +512,7 @@ def plan_task(request: str, model: Model | str | None, *, previous=None, session
         if plan.argv and (issue := windows_command_issue(plan.argv, system)):
             raise ValueError(issue)
         if had_outputs or plan.output_files:
-            declared_files(task_text, plan.output_files)
+            declared_files(task_text, plan.output_files, workspace=workspace)
 
     try:
         check_proposal(proposal)

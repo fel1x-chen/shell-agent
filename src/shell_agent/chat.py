@@ -377,7 +377,7 @@ def ask(state, session, client, question, *, model=None, workspace=None, rag=Tru
     if result.sandbox_output is not None:
         if host or not result.command:
             raise ValueError("Sandbox publication requires an isolated command.")
-        declared_files(question, [OutputFile(path=result.sandbox_output)])
+        declared_files(question, [OutputFile(path=result.sandbox_output)], workspace=workspace)
     if result.command is not None:
         if requested_host_data(question, workspace):
             result.target_scope = "host"

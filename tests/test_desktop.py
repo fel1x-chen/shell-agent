@@ -1009,6 +1009,47 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(source.read_bytes(), original)
         self.assertIn("Saved summary.csv · 2 rows", ui.chat_output.toPlainText())
 
+    def test_repeat_csv_after_clarification_distinguishes_conflict_and_invalid_path(self):
+        from shell_agent.desktop import PermissionMode
+
+        ui = self.ui
+        ui.language_button.click()
+        ui.chat_permissions.button(PermissionMode.HOST).setChecked(True)
+        source = self.folder / "orders.csv"
+        source.write_bytes(b"id,value\n1,original\n")
+        saved = self.folder / "summary.csv"
+        saved.write_bytes(b"value,id\noriginal,1\n")
+        original = "从 orders.csv 中依次选取 value 和 id 两列，保存为 summary.csv"
+        reply = {"command": None, "task_request": original, "explanation": "提取 CSV 列。"}
+        for destination, message in (
+            (saved, "目标 CSV 已存在，原文件未改动"),
+            (self.folder.parent / "summary.csv", "工作区根目录"),
+        ):
+            proposal = {"operation": "project_csv", "projection": {
+                "source": str(source), "destination": str(destination), "columns": ["value", "id"],
+            }, "output_files": [{"path": str(destination)}]}
+            with self.subTest(path=destination), patch("shell_agent.chat.OpenAI") as client, patch(
+                "shell_agent.planner.model_content", side_effect=[
+                    json.dumps({"operation": "clarify", "message": "请补充输出文件名。"}), json.dumps(proposal)]
+            ) as model:
+                client.return_value.__enter__.return_value.chat.completions.create.return_value = nullcontext(
+                    [chat_chunk(json.dumps(reply)), chat_chunk(finish_reason="stop")])
+                ui.question.setText("重复上一个请求")
+                ui.send_button.click()
+                self.wait_done()
+                ui.review_plan_button.click()
+                self.until(lambda: ui.pending_clarification is not None)
+                ui.clarification_answer.setText(str(saved))
+                ui.continue_task.click()
+                self.wait_done()
+                self.assertEqual(model.call_count, 2)
+                self.assertIn(message, ui.run_failure.text())
+                self.assertIn(message, ui.chat_output.toPlainText())
+                self.assertNotIn("Invalid plan field", ui.output.toPlainText())
+                self.assertFalse(ui.approve.isEnabled())
+                self.assertEqual(saved.read_bytes(), b"value,id\noriginal,1\n")
+                self.assertEqual(source.read_bytes(), b"id,value\n1,original\n")
+
     def test_verified_report_and_archive_show_both_names_and_counts(self):
         from shell_agent.planner import CompletionCriteria, TaskPlan
 

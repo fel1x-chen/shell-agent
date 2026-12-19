@@ -38,6 +38,13 @@ from .workspace_changes import apply_changes, changes_for, format_changes
 SUPPORTED_TASKS = ("Built-in tasks: Git version, Git status, local TCP listeners with optional JSON export, "
                    "workspace log archives, and read-only workspace file operations.")
 
+FILE_PLAN_ERRORS = {
+    "csv_output_mismatch": "The CSV destination differs from the planned output. Specify one output filename.",
+    "invalid_csv_path": "Use two different .csv filenames in the workspace root. This step wrote no files.",
+    "invalid_workspace_path": "Use a relative output path inside the selected workspace. This step wrote no files.",
+    "csv_destination_exists": "The destination CSV already exists. It was left unchanged. Choose a new filename.",
+}
+
 
 class ReviewPreview(str):
     """A serialized approval request, separate from the command's output."""
@@ -885,6 +892,12 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                                  clarifications=tuple(clarifications), api_key=api_key)
         except ValidationError as error:
             issues = error.errors(include_input=False, include_url=False)
+            for issue in issues:
+                if issue["type"] in FILE_PLAN_ERRORS:
+                    reason = "invalid_csv_path" if issue["loc"][:1] == ("projection",) else issue["type"]
+                    run.transition("planning", "invalid", reason, done=True)
+                    show(FILE_PLAN_ERRORS[reason])
+                    return 2
             if any(issue["type"] != "outside_workspace" for issue in issues):
                 run.transition("planning", "failed", "planning_failed", done=True, details={"reason": "invalid_schema"})
                 show("The model returned an invalid task plan. No command was started for this plan.")
@@ -963,7 +976,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         if review_outputs and plan.operation not in {"clarify", "unsupported"}:
             try:
                 frozen = file_check.rules if file_check else []
-                rules = declared_files(task_details, [*frozen, *plan.output_files])
+                rules = declared_files(task_details, [*frozen, *plan.output_files], workspace=run.workspace)
                 count = missing_output_names(task_details, rules)
                 if count:
                     names = ", ".join(rule.path for rule in rules) or "(none)"
@@ -1191,7 +1204,7 @@ def run_tool_task(run, tool, request, model, confirm, show, writer_for, *, host,
         return cancel_planning(run, show, cancelled)
     try:
         details = "\n".join([request, *(turn["answer"] for turn in clarifications)])
-        rules = declared_files(details, [*output_files, *plan.output_files], named_tool=True)
+        rules = declared_files(details, [*output_files, *plan.output_files], named_tool=True, workspace=run.workspace)
         file_check = FileVerification(run.workspace, rules) if rules else None
         if file_check:
             show("Output files to verify: " + "; ".join(rule.description() for rule in rules))
@@ -1407,11 +1420,13 @@ def run_csv_projection(run, selection, confirm, show, observed, cancelled):
     from .workspace_files import FileRequest, reviewed_selection
 
     operation = "project_csv"
+    destination = run.workspace / selection.destination
+    if os.path.lexists(destination):
+        run.transition("planning", "invalid", "csv_destination_exists", operation, done=True)
+        show(FILE_PLAN_ERRORS["csv_destination_exists"])
+        return 2
     try:
         reviewed = run.workspace.stat()
-        destination = run.workspace / selection.destination
-        if os.path.lexists(destination):
-            raise ValueError("The destination already exists. Choose a new filename.")
         request = FileRequest(action="tail", path=selection.source)
         matches = reviewed_selection(run.workspace, reviewed, request, selection.source)
         if not matches:

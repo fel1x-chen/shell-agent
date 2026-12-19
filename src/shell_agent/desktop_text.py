@@ -25,6 +25,7 @@ def chinese_notice(message):
 
 
 NOTICE_PREFIXES = {
+    "Invalid plan field ": "计划字段有误：",
     "Completion criteria: ": "核验条件：",
     "Completion criteria not met: ": "未满足的核验条件：",
     "Verified output files: ": "已核验文件：",
@@ -421,7 +422,14 @@ ZH = {
     "The execution environment failed while starting or running the command.": "启动或运行命令时，执行环境出现错误。",
     "The command succeeded. Check which changes reached the workspace below.": "命令已执行，但写回失败。请在下方核对已写入的改动。",
     "The command succeeded, but its private changes could not be collected.": "命令已执行，但无法读取副本中的改动。",
-    "The planner could not produce a usable plan.": "未能生成可执行计划，请核对模型配置和任务描述。",
+    "The planner could not produce a usable plan.": "未能生成可执行计划，请查看下方详情。",
+    "Clarification received. Continuing the task.": "已收到补充信息，正在继续任务。",
+    "The model returned an invalid task plan. No command was started for this plan.": "模型返回的计划格式有误，本次计划未启动命令。",
+    "CSV already exists": "目标 CSV 已存在",
+    "The CSV destination differs from the planned output. Specify one output filename.": "计划写入和核验的 CSV 文件名不一致，请明确指定一个输出文件名。",
+    "The destination CSV already exists. It was left unchanged. Choose a new filename.": "目标 CSV 已存在，原文件未改动。请换一个输出文件名。",
+    "Use two different .csv filenames in the workspace root. This step wrote no files.": "请使用工作区根目录下两个不同的 .csv 文件名。这一步未写入文件。",
+    "Use a relative output path inside the selected workspace. This step wrote no files.": "请使用当前工作区内的相对输出路径。这一步未写入文件。",
     "The command exited successfully, but the sandbox did not return a valid file.": "命令正常结束，但隔离环境没有返回有效文件。",
     "The sandbox file was collected, but publication failed.": "已获取导出文件，但无法保存到工作区。",
     "The planner did not specify how to verify the requested result.": "计划缺少结果核验条件。",

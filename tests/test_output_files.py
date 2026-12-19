@@ -174,6 +174,39 @@ class OutputFileTests(unittest.TestCase):
         code, phase, output = self.task("Summarize the version discussion in result.txt.", [plan])
         self.assertEqual((code, phase), (0, "files_produced"), output)
 
+    def test_planned_csv_paths_are_relative_to_the_selected_workspace_only(self):
+        source = self.folder / "input.csv"
+
+        def plan(destination):
+            return TaskPlan.model_validate({
+                "operation": "project_csv",
+                "projection": {"source": str(source), "destination": str(destination), "columns": ["id"]},
+                "output_files": [{"path": str(destination)}],
+            }, context={"workspace": self.folder})
+
+        result = plan(self.folder / "表 1.csv")
+        self.assertEqual(result.projection.source, "input.csv")
+        self.assertEqual(result.projection.destination, "表 1.csv")
+        self.assertEqual(result.output_files[0].path, "表 1.csv")
+        with self.assertRaisesRegex(ValueError, "declared output"):
+            TaskPlan(operation="project_csv", projection=result.projection, output_files=[{"path": "other.csv"}])
+        with self.assertRaisesRegex(ValueError, "invalid_workspace_path"):
+            plan("")
+        for path in (self.folder.parent / "outside.csv", self.folder / ".." / "outside.csv",
+                     self.folder / "sub" / "nested.csv", source, "other.txt", r"..\outside.csv"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                plan(path)
+
+    def test_absolute_output_mentions_keep_user_literals_and_reject_other_directories(self):
+        rule = OutputFile(path="report.txt")
+        absolute = self.folder / rule.path
+        request = f'Write "{absolute}" equal "{absolute}".'
+        self.assertEqual(declared_files(request, [rule], workspace=self.folder),
+                         [OutputFile(path=rule.path, equals=str(absolute))])
+        other = self.folder.parent / "other" / rule.path
+        with self.assertRaisesRegex(ValueError, "Name the output path"):
+            declared_files(f"Save to {other}", [rule], workspace=self.folder)
+
     def test_rejects_unsafe_files_and_accepts_intentionally_empty_text(self):
         for name in ("../outside", "/host/file", "C:/host/file", r"..\outside", "x:stream"):
             with self.assertRaises(ValueError):
