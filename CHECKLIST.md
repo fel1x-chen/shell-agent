@@ -167,12 +167,13 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 
 ### P5 · Pilot acceptance
 
-- [ ] Reproduce the Compose deployment and runner setup on a clean machine. Verify private service access, secret handling, resource limits and cleanup.
+- [x] Reproduce the Compose deployment on fresh volumes and set up a clean Linux worker. Verify [port and credential boundaries](platform/tests/test_deployment.py), [resource limits and process cleanup](platform/runner/test_engine.py).
 - [x] [Expire stored specifications and output](platform/api/retention.sql). [Verify](platform/tests/test_retention.py) that the redacted audit retains decisions and outcomes without raw payloads.
 - [x] Provide the [review inbox](platform/api/internal/team/inbox.go) for the load test. [Check access and removal after a decision](platform/tests/test_team.py).
 - [x] Add [Prometheus metrics](platform/api/internal/team/metrics.go) and a [Grafana dashboard](deploy/monitoring/grafana/shell-team.json). [Trigger and clear](platform/tests/test_monitoring.py) worker, unknown outcome and planner failure alerts.
 - [x] Measure [first proposals](docs/evaluation-results/team-pilot/first.jsonl) separately from [independent recorded-command replay](platform/bench/replay.py).
 - [x] Assess required effects before offering a partial read-only answer. [Retest the frozen sample](docs/evaluation-results/team-pilot/retest.jsonl) and [keep the first score](docs/evaluation-results/team-pilot/first-results.jsonl).
-- [ ] Run unit, service integration and cross-language tests in CI. Run real isolation tests separately on a capable Linux host.
+- [x] Configure [CI](.github/workflows/team.yml) for unit, service integration and cross-language tests. Run the commands locally and [test isolation separately on Linux](platform/tests/test_live_runner.py).
+- [ ] Verify the hosted team workflow on GitHub Actions after an authorized push.
 - [x] Freeze [bilingual requests and expected actions](platform/bench/prompts.json) independently of planner development.
 - [ ] Publish query plans, API load results, model accuracy, approval integrity and failure drills with the exact commit and environment. Block the pilot on unauthorized access, duplicate launch or false verification.

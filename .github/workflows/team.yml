@@ -1,0 +1,54 @@
+name: Team platform
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      redis:
+        image: redis:8-alpine
+        ports:
+          - "127.0.0.1:16379:6379"
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 2s --health-retries 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Check the Go API, review contract and Redis limits
+        env:
+          SHELL_TEAM_TEST_REDIS: redis://127.0.0.1:16379/0
+        run: |
+          go -C platform/api test -tags=nomsgpack -count=1 ./...
+          go -C platform/api vet -tags=nomsgpack ./...
+      - name: Check Python reviews, delivery, client and planner
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m pip install -r platform/planner/requirements.txt -r platform/runner/requirements.txt
+          python -m unittest discover -s platform/runner -p test_review.py -v
+          python -m unittest discover -s platform/runner -p test_delivery.py -v
+          python -m unittest discover -s platform/client -v
+          python -m unittest discover -s platform/planner -v
+      - name: Test project roles, approvals, retention and service outages with a simulated model
+        env:
+          SHELL_TEAM_PROJECT: shell-team-ci
+          SHELL_TEAM_TOKENS: deploy/.local
+          SHELL_TEAM_URL: http://127.0.0.1:8080
+          SHELL_TEAM_OUTAGE_TEST: '1'
+          SHELL_TEAM_CHECK_DEPLOYMENT: '1'
+        shell: bash
+        run: |
+          go -C platform/api run ./cmd/devtokens ../../deploy/.local
+          compose=(docker compose -p "$SHELL_TEAM_PROJECT" --env-file deploy/.local/database.env
+                   -f deploy/compose.yaml -f deploy/planner.yaml -f deploy/fixture.yaml -f deploy/reliability.yaml)
+          trap '"${compose[@]}" down --volumes' EXIT
+          "${compose[@]}" up -d --build --wait
+          curl --fail --retry 5 --retry-connrefused --retry-delay 1 "$SHELL_TEAM_URL/health"
+          python -m unittest discover -s platform/tests -v
