@@ -80,19 +80,33 @@ QPushButton#themeChoice:hover { background: $hover; color: $text; }
 QPushButton#themeChoice:checked { background: $surface; color: $text; border-color: $edge; font-weight: 600; }
 QPushButton#themeChoice:focus { border-color: $accent; }
 
-QLineEdit, QPlainTextEdit, QTextBrowser, QTreeWidget {
+QLineEdit, QPlainTextEdit, QTextBrowser, QTreeWidget, QComboBox {
     background: $field; border: 1px solid $edge; border-radius: 7px; padding: 8px;
     selection-background-color: $selection; selection-color: $text;
 }
 QLineEdit { border-bottom-color: $control_edge; }
+QComboBox QLineEdit { border: none; background: transparent; padding: 0; }
+QComboBox QAbstractItemView {
+    background: $surface; color: $text; border: 1px solid $edge;
+    selection-background-color: $selection; selection-color: $text;
+}
 QLineEdit:focus, QPlainTextEdit:focus, QTextBrowser:focus { border-color: $accent; }
-QLineEdit:disabled, QPlainTextEdit:disabled, QCheckBox:disabled, QRadioButton:disabled { color: $disabled; }
-QCheckBox, QRadioButton { spacing: 7px; }
+QLineEdit:disabled, QPlainTextEdit:disabled, QCheckBox:disabled { color: $disabled; }
+QCheckBox { spacing: 7px; }
 QGroupBox#permissions {
     border: 1px solid $edge; border-radius: 7px; margin-top: 9px; padding: 7px 2px 2px;
 }
 QGroupBox#permissions::title { subcontrol-origin: margin; left: 9px; padding: 0 4px; color: $muted; }
 QGroupBox#permissions::title:disabled { color: $disabled; }
+QPushButton#permission {
+    background: $field; border: 1px solid $edge; border-radius: 6px;
+    padding: 5px 4px; font-size: 13px;
+}
+QPushButton#permission:hover { background: $hover; }
+QPushButton#permission:checked {
+    background: $selection; color: $text; border: 1px solid $accent; font-weight: 600;
+}
+QPushButton#permission:focus { border-color: $accent; }
 QTreeWidget::item { padding: 5px; }
 QTreeWidget::item:hover { background: $hover; }
 QTreeWidget::item:selected { background: $selection; color: $text; }

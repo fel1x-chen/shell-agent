@@ -26,6 +26,7 @@ from .log_archive import ArchiveCancelled, publish_archive, select_logs
 from .csv_projection import project_csv
 from .output import decode_output
 from .output_files import FileVerification, OutputFile, declared_files, missing_output_names
+from .overwrite import chat_request, overwrite_request
 from .sandbox import IsolationUnavailable, LinuxSandbox
 from .terminal import command_review
 from .workspace_files import FileRequest, SEARCH_FILES, SIZE_ENTRIES, TEXT_BYTES, explicit_size_glob, file_results, format_results, reviewed_selection, select_files, target_directory
@@ -92,7 +93,8 @@ def requested_host_data(request, workspace=None):
     text = re.sub(r"""["'`“][^"'“”`\n]*[\\/][^"'“”`\n]*["'”`]""", " ", text)
     return bool(re.search(
         r"\b(?:my|host(?:'s)?|current user(?:'s)?|(?:my|the) computer's)\s+(?:temp(?:orary)?(?:\s+directory)?|desktop)\b"
-        r"|(?:本机|宿主机|当前用户|我的电脑)(?:的|当前用户的?)?(?:临时目录|临时文件|桌面)",
+        r"|\b(?:host(?:'s)?|my|real|local) (?:computer name|host ?name)\b"
+        r"|(?:本机|宿主机|当前用户|我的电脑)(?:的|当前用户的?)?(?:临时目录|临时文件|桌面|计算机名|主机名)",
         text, re.I,
     ))
 
@@ -107,7 +109,7 @@ def needs_host_permissions(target_scope, command, *, isolated):
 
 
 def prepare_command(run, command, show, *, host, sandbox, require_isolation, target_scope,
-                    expected_binary, export_name, workspace_write):
+                    expected_binary, export_name, workspace_write, offer_host=False):
     op = "command"
     if command == ["git", "--version"]:
         op = "git_version"
@@ -136,7 +138,9 @@ def prepare_command(run, command, show, *, host, sandbox, require_isolation, tar
             return 2
         require_isolation = True
     isolated = require_isolation or sandbox is not None
-    if (not host or isolated) and needs_host_permissions(target_scope, command, isolated=isolated):
+    host_target = needs_host_permissions(target_scope, command, isolated=isolated)
+    offer_host = offer_host and not isolated and not host and expected_binary is None
+    if (not host or isolated) and host_target and not offer_host:
         run.transition("planning", "clarification_required", "host_scope_required", op, done=True)
         show(HOST_SCOPE_MESSAGE)
         return 2
@@ -156,7 +160,14 @@ def prepare_command(run, command, show, *, host, sandbox, require_isolation, tar
                 if error.reason != "outside_restricted_scope":
                     raise
                 proposal = None
-            if proposal is None:
+            if offer_host and proposal is None and not host_target:
+                try:
+                    sandbox_backend().resolve(command[0])
+                except FileNotFoundError:
+                    host_target = True
+            if offer_host and host_target:
+                proposal = propose(command, run.workspace, host=True)
+            elif proposal is None:
                 sandbox = prepare_isolation(run, show, operation=op)
                 if sandbox is None:
                     return 2
@@ -170,6 +181,9 @@ def prepare_command(run, command, show, *, host, sandbox, require_isolation, tar
             details["executable"] = Path(command[0]).name
         run.transition("planning", event, event, op, done=True, details=details)
         show(str(error))
+        if isinstance(error, FileNotFoundError) and not isolated:
+            shell = "PowerShell" if os.name == "nt" else "Bash"
+            show(f"For a {shell} built-in or pipeline, select {shell} in Commands or pass a quoted script to run --shell.")
         if event == "denied":
             show("No process started. Revise the command and submit it for review.")
         return 2
@@ -185,9 +199,9 @@ def prepare_command(run, command, show, *, host, sandbox, require_isolation, tar
         return 2
     if host and show is print:
         show("Host access: this command can read and change files and use the network as your account.")
-    elif sandbox is None and show is print:
-        show("Expected effect: " + ("inspect repository status." if op == "git_status"
-                                    else "display the installed Git version."))
+    elif proposal.policy == "restricted" and show is print:
+        effect = {"git_status": "inspect repository status.", "git_version": "display the installed Git version."}
+        show("Expected effect: " + effect.get(op, "inspect the Git repository without writing to it."))
     try:
         details = proposal.details()
     except OSError as error:
@@ -200,12 +214,12 @@ def prepare_command(run, command, show, *, host, sandbox, require_isolation, tar
 def run_command(run, command, confirm, show, write, *, observed=None, host=False, cancelled=None, sandbox=None,
                 require_isolation=False, target_scope=None, expected_binary=None, export_name=None,
                 standalone_task=False, diagnose_failure=False, observation_limit=4096, workspace_write=False,
-                correction=None, editable=False):
+                correction=None, editable=False, offer_host=False):
     revised = False
     while True:
         prepared = prepare_command(run, command, show, host=host, sandbox=sandbox, require_isolation=require_isolation,
                                    target_scope=target_scope, expected_binary=expected_binary,
-                                   export_name=export_name, workspace_write=workspace_write)
+                                   export_name=export_name, workspace_write=workspace_write, offer_host=offer_host)
         if isinstance(prepared, int):
             return prepared
         op, proposal, details = prepared
@@ -218,6 +232,17 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
                 return 2
             context = {"previous_arguments": previous["arguments"], "exit_code": correction["exit_code"],
                        "stderr": correction["stderr"], "explanation": correction["explanation"]}
+        if proposal.policy == "host" and not host:
+            reason = ("This request targets data on your computer." if target_scope == "host" else
+                      "This program is unavailable in the isolated workspace.")
+            request = dict(details, decision="host_review_required", reason=reason)
+            spec = present_review(run, "host_access", request, show)
+            choice = confirm("Review with host access?", host_request=True)
+            if choice is not True:
+                run.decide(spec, choice)
+                show("Host access not selected. No process started.")
+                return 1
+            run.transition("approval", "planning", "host_review_selected", op, approved_spec=spec)
         spec = present_review(run, op, details, show, correction=context)
         if editable and not correction and expected_binary is None:
             decision = confirm("Run once? [y/N] ", command=command)
@@ -310,7 +335,9 @@ def run_command(run, command, confirm, show, write, *, observed=None, host=False
         show(f"Command cancelled after {result.elapsed:.3f}s. {exit_text}. Check for partial changes before retrying.")
     else:
         show(f"{exit_text} | {result.elapsed:.3f}s")
-        if result.returncode and show is print:
+        if result.returncode and proposal.policy == "restricted" and b"not a git repository" in result.stderr:
+            show("Select the repository root containing .git as the working directory.")
+        elif result.returncode and show is print:
             show("Check the command arguments and working directory before trying again.")
     if phase == "executed":
         show("The command exited successfully. No task result check was specified.")
@@ -801,10 +828,11 @@ class TaskBudget:
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                  expected_report=None, expected_output=None, host=False, cancelled=None, sandbox=None,
                  rag="improved", clarify=None, api_key=None, on_file_result=None, planner_context=None,
-                 workspace_write=False, editable=False, write_step=None):
+                 workspace_write=False, editable=False, write_step=None, offer_host=False):
     from openai import OpenAIError
+    from .providers import provider_error
     from pydantic import ValidationError
-    from .planner import plan_task, suggest_correction
+    from .planner import TaskPlan, plan_task, suggest_correction
 
     def writer_for(step):
         return partial(write_step, step.id) if write_step is not None else write
@@ -822,6 +850,10 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
     criteria = None
     clarifications = []
     task_details = request
+    if planner_context:
+        turns = run.state.chat_turns(run.session)
+        if turns and turns[0]["question"] == request:
+            task_details = chat_request(request, turns[1:])
     planner_request = request if not planner_context else f"{request}\n\nContext resolving the same request:\n{planner_context}"
     file_check = None
     file_cache = {}
@@ -838,7 +870,10 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             clarify = None
         correction = None
         try:
-            if retry:
+            overwrite = overwrite_request(task_details, planner_context)
+            if overwrite and (question := overwrite.question()):
+                plan = TaskPlan(operation="clarify", message=question)
+            elif retry:
                 plan, correction = retry
                 retry = None
             else:
@@ -862,10 +897,14 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
             return 2
         except OpenAIError as error:
             run.transition("planning", "failed", "planning_failed", done=True)
-            show(f"Planning failed ({type(error).__name__}). Check the API key, model, and response.")
+            show(provider_error("Planning", error))
             return 2
         if cancelled():
             return cancel_planning(run, show, cancelled)
+        if overwrite and plan and plan.argv and (issue := overwrite.mismatch(plan.argv)):
+            run.transition("planning", "clarification_required", "target_mismatch", done=True)
+            show(issue)
+            return 2
         if clarified_scope is not None and plan is not None and plan.operation not in {"complete", "unsupported", "clarify"}:
             if plan.operation != "files" or Path(plan.files.path) != clarified_scope:
                 run.transition("planning", "clarification_required", "target_mismatch", done=True)
@@ -877,6 +916,11 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                                    isolated=sandbox is not None or plan.requires_isolation or bool(plan.sandbox_output))
             or clarified_scope is None and requested_host_data(task_details, run.workspace)
         )
+        if (host_target and plan.operation == "command" and offer_host and not host and sandbox is None
+                and not workspace_write and not plan.requires_isolation and not plan.sandbox_output
+                and plan.target_scope != "guest"):
+            plan = plan.model_copy(update={"target_scope": "host"})
+            host_target = False
         if plan is None or (host_target and (not host or sandbox is not None or plan.operation != "command")):
             if clarify is None or clarified_scope is not None:
                 run.transition("planning", "clarification_required", "host_scope_required", done=True)
@@ -1000,7 +1044,7 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         show(f"Step {index + 1} | Run {step.id}")
         first_result = len(observed)
         code = apply_plan(step, plan, confirm, show, writer_for(step), observed=observed, host=host, file_cache=file_cache,
-                          workspace_write=workspace_write, correction=correction, editable=editable,
+                          workspace_write=workspace_write, correction=correction, editable=editable, offer_host=offer_host,
                           cancelled=cancelled, sandbox=sandbox, on_file_result=on_file_result, user_request=task_details)
         if cancelled.expired():
             return cancel_planning(run, show, cancelled)
@@ -1256,7 +1300,7 @@ def finish_task(run, observed, criteria, expected_report, expected_output, file_
     return 0
 
 
-def apply_plan(run, plan, confirm, show, write, *, observed=None, correction=None, editable=False,
+def apply_plan(run, plan, confirm, show, write, *, observed=None, correction=None, editable=False, offer_host=False,
                host=False, cancelled=None, sandbox=None, workspace_write=False,
                on_file_result=None, file_cache=None, user_request=""):
     if plan.operation == "fetch_https":
@@ -1312,7 +1356,7 @@ def apply_plan(run, plan, confirm, show, write, *, observed=None, correction=Non
                            cancelled=cancelled, sandbox=sandbox, require_isolation=plan.requires_isolation,
                            target_scope=plan.target_scope, standalone_task=observed is None,
                            export_name=plan.sandbox_output, diagnose_failure=plan.diagnose_failure,
-                           workspace_write=workspace_write, correction=correction, editable=editable)
+                           workspace_write=workspace_write, correction=correction, editable=editable, offer_host=offer_host)
     return run_command(run, ["git", "status" if plan.operation == "git_status" else "--version"],
                        confirm, show, write, observed=observed, cancelled=cancelled, sandbox=sandbox,
                        workspace_write=workspace_write)

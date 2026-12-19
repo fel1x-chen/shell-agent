@@ -1,7 +1,7 @@
 import json
 import sys
 
-from .command_input import CommandEdit, format_command, parse_command_line
+from .command_input import CommandEdit, display_command, parse_command_line
 from .output import format_stream
 
 
@@ -12,7 +12,15 @@ def command_review(spec):
     def path(value):
         return value if value.isprintable() and value == value.strip() else literal(value)
 
-    lines = ["Review command"]
+    lines = ["Command to review", display_command([spec["executable"], *spec["arguments"]]), ""]
+    if spec.get("decision") == "host_review_required":
+        lines.append(spec["reason"])
+        lines.append("Selecting host access opens a separate approval for this command only.")
+    for key, title in (("cwd", "Working directory"), ("workspace_source", "Host workspace"),
+                       ("guest_output", "Guest output"), ("destination", "Publish to")):
+        if key in spec:
+            lines.append(f"{title}  {path(spec[key])}")
+    lines.append(f"Permissions  {spec['policy']}  ·  {spec['effects']}")
     if "correction" in spec:
         fix = spec["correction"]
         lines.append(f"Previous exit {fix['exit_code']}  {literal(fix['stderr'])}")
@@ -21,11 +29,6 @@ def command_review(spec):
     program = "Interpreter" if spec["mode"] == "shell" else "Executable"
     lines.append(f"{program}  {path(spec['executable'])}")
     lines += [f"  Argument {number}  {literal(arg)}" for number, arg in enumerate(spec["arguments"], 1)]
-    for key, title in (("cwd", "Working directory"), ("workspace_source", "Host workspace"),
-                       ("guest_output", "Guest output"), ("destination", "Publish to")):
-        if key in spec:
-            lines.append(f"{title}  {path(spec[key])}")
-    lines.append(f"Permissions  {spec['policy']}  ·  {spec['effects']}")
     if spec["targets"] is None:
         lines.append("Targets  Unknown before execution")
     lines.append(f"Output  {spec['output']}")
@@ -34,7 +37,7 @@ def command_review(spec):
 
 def edit_command(command):
     print("Current command")
-    print(format_command(command))
+    print(display_command(command))
     while True:
         line = input("Replacement command (blank to cancel editing)> ")
         if not line.strip():
@@ -45,8 +48,11 @@ def edit_command(command):
             print(error)
 
 
-def confirm(prompt, *, command=None):
+def confirm(prompt, *, command=None, host_request=False):
     try:
+        if host_request:
+            print("Host access allows file changes and network access as your account.")
+            return input("Type host to review this command with host access, or Enter to stop: ").strip().casefold() == "host"
         if command is not None:
             print("Enter e to edit this command and review it again.")
         while True:

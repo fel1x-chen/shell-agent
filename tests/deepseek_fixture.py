@@ -35,12 +35,13 @@ def deepseek_http_fixture(plan_for):
     with TemporaryDirectory() as hook, HTTPServer(("127.0.0.1", 0), Handler) as server:
         endpoint = f"http://127.0.0.1:{server.server_port}/v1"
         (Path(hook) / "sitecustomize.py").write_text(
-            "from shell_agent import planner\n" + f"planner.DEEPSEEK_BASE_URL = {endpoint!r}\n",
+            "from dataclasses import replace\nfrom shell_agent.providers import PROVIDERS\n"
+            f"PROVIDERS['deepseek'] = replace(PROVIDERS['deepseek'], url={endpoint!r})\n",
             encoding="utf-8",
         )
         path = os.environ.get("PYTHONPATH")
         env = {
-            "DEEPSEEK_API_KEY": "fixture", "NO_PROXY": "127.0.0.1",
+            "DEEPSEEK_API_KEY": "fixture", "NO_PROXY": "127.0.0.1", "SHELL_AGENT_BASE_URL": endpoint,
             "PYTHONPATH": os.pathsep.join([hook, path]) if path else hook,
         }
         thread = threading.Thread(target=server.serve_forever, daemon=True)

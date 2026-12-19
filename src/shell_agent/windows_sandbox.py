@@ -137,7 +137,8 @@ class WindowsSandbox:
             raise IsolationUnavailable("Windows Sandbox could not initialize.") from error
         return cls(workspace, (info.st_dev, info.st_ino), launcher)
 
-    def resolve(self, name):
+    @staticmethod
+    def resolve(name):
         if name.lower() in {"powershell", "powershell.exe", str(POWERSHELL).lower()}:
             return POWERSHELL
         raise FileNotFoundError("Windows Sandbox currently supports the guest's built-in Windows PowerShell.")

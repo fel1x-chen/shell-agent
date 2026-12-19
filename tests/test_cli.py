@@ -67,6 +67,7 @@ class CliTests(unittest.TestCase):
                 self.assertEqual([e["event"] for e in run["events"]], case["events"])
 
     def test_interactive_review_lists_literal_arguments_and_separates_streams(self):
+        from shell_agent.command_input import format_command
         from shell_agent.state import State
         from shell_agent.tasks import run_command
         from shell_agent.terminal import write
@@ -80,6 +81,8 @@ class CliTests(unittest.TestCase):
             code = run_command(state.start(self.workspace), [sys.executable, "-c", script, "", "two words"],
                                lambda _: True, print, write, host=True)
         self.assertEqual(code, 0)
+        expected = format_command([sys.executable, "-c", script, "", "two words"])
+        self.assertIn("Command to review\n" + expected + "\n", out.getvalue())
         self.assertIn('Argument 3  ""', out.getvalue())
         self.assertIn('Argument 4  "two words"', out.getvalue())
         self.assertIn("Working directory", out.getvalue())
@@ -88,6 +91,41 @@ class CliTests(unittest.TestCase):
         self.assertIn("Standard output (stdout)\nanswer", out.getvalue())
         self.assertIn("Standard error (stderr)\nwarning", err.getvalue())
         self.assertIn("Exit 0", out.getvalue())
+
+    def test_explicit_shell_pipeline_runs_only_after_review(self):
+        script = ("'blue sky' | ForEach-Object { $_.ToUpper() }" if os.name == "nt"
+                  else "printf 'blue sky\\n' | tr a-z A-Z")
+        for answer, code in (("n\n", 1), ("y\n", 0)):
+            result = self.cli("run", "--host", "--shell", script, answer=answer)
+            self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+            self.assertIn(json.dumps(script), result.stdout)
+            self.assertIn('"mode": "shell"', result.stdout)
+            self.assertEqual("BLUE SKY" in result.stdout, code == 0)
+        invalid = self.cli("run", "--shell", "echo", "extra")
+        self.assertEqual(invalid.returncode, 2)
+        self.assertIn("one quoted value", invalid.stderr)
+
+    def test_local_program_needs_explicit_host_selection_then_separate_approval(self):
+        if os.name == "nt":
+            program = sys.executable
+        else:
+            program = str(self.workspace / "local-tool")
+            Path(program).write_text("#!/bin/sh\nprintf 'marker-123\\n'\n", encoding="utf8")
+            Path(program).chmod(0o700)
+        args = ("run", program, "-c", "print('marker-123')")
+        for answer, selected, code in [("y\ny\n", False, 1), ("host\nn\n", True, 1), ("host\ny\n", True, 0)]:
+            with self.subTest(answer=answer):
+                result = self.cli(*args, answer=answer)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertIn("Type host", result.stdout)
+                self.assertEqual("Run once?" in result.stdout, selected)
+                self.assertEqual("Exit 0" in result.stdout, code == 0)
+        history = self.history()
+        for run in history[:-1]:
+            self.assertNotIn("launch_requested", [e["event"] for e in run["events"]])
+        events = [e["event"] for e in history[-1]["events"]]
+        self.assertEqual(events[:4], ["approval_requested", "host_review_selected", "approval_requested", "launch_requested"])
+        self.assertEqual(events.count("approval_consumed"), 1)
 
     def test_edit_chat_preview_then_revise_the_pending_approval(self):
         requests = self.mock_planner(lambda _: {"command": ["git", "status"], "explanation": "Show status."})

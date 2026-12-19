@@ -195,7 +195,7 @@ def run_trial(args):
         entry = (
             "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
             "from shell_agent import state; state.state_folder = lambda: Path(sys.argv[2]); "
-            "from shell_agent import desktop; desktop.CREDENTIAL = ('Shell Agent holdout', 'DeepSeek'); "
+            "from shell_agent import desktop; desktop.WinVaultKeyring = lambda: None; "
             "sys.exit(desktop.main(workspace=Path(sys.argv[3])))"
         )
         # Start the window-owning interpreter directly instead of attaching UIA to the venv redirector.

@@ -132,6 +132,17 @@ class StateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unused command approval"):
             execute(proposal, self.run)
 
+    def test_host_inherits_home_and_temp_but_no_provider_credentials(self):
+        program = ("import json, os; print(json.dumps([os.getenv(k) for k in "
+                   "['HOME', 'TEMP', 'OPENAI_API_KEY', 'SHELL_AGENT_API_KEY', 'DEEPSEEK_API_KEY']]))")
+        proposal = Proposal(Path(sys.executable), ("-c", program), self.root, policy="host", targets=None)
+        self.run.decide(self.run.review("command", proposal.details()), True)
+        folder = str(self.root)
+        with patch.dict(os.environ, HOME=folder, TEMP=folder, OPENAI_API_KEY="example",
+                        SHELL_AGENT_API_KEY="example", DEEPSEEK_API_KEY="example"):
+            result, _ = execute(proposal, self.run)
+        self.assertEqual(json.loads(result.stdout), [folder, folder, None, None, None])
+
     def test_changed_launch_fields_do_not_consume_approval(self):
         other = self.root / "other"
         other.mkdir()

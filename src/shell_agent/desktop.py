@@ -16,14 +16,15 @@ from time import monotonic
 from PySide6.QtCore import QSettings, QSignalBlocker, QTimer, Qt
 from PySide6.QtGui import QFontDatabase, QIcon, QTextCursor, QTextOption
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
-    QRadioButton, QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from .command_input import CommandEdit, format_command, parse_command_line
+from .command_input import CommandEdit, display_command, format_command, parse_command_line, shell_command
 from .desktop_theme import STYLE, THEMES, widget_palette
 from .output import format_stream
+from .providers import CREDENTIAL_ERRORS, PROVIDERS, provider_error, select_model
 from .sandbox import IsolationUnavailable
 from .state import State
 from .workspace_changes import format_changes
@@ -31,16 +32,8 @@ from .tasks import (ReviewPreview, export_filename_valid, natural_task, prepare_
                     report_filename_valid, run_command, sandbox_backend)
 
 
-CREDENTIAL = ("Shell Agent V2", "DeepSeek API key")
-
-
 if os.name == "nt":
-    from keyring.backends.Windows import WinVaultKeyring, pywintypes
-    from keyring.errors import KeyringError
-
-    CREDENTIAL_ERRORS = (pywintypes.error, KeyringError)
-else:
-    CREDENTIAL_ERRORS = ()
+    from .providers import WinVaultKeyring
 
 
 def label(text, name=""):
@@ -67,6 +60,92 @@ def page(notebook, title):
     layout.setSpacing(10)
     notebook.addTab(widget, title)
     return layout
+
+
+class ModelDialog(QDialog):
+    def __init__(self, window):
+        super().__init__(window)
+        self.setWindowTitle("Model settings")
+        self.setMinimumWidth(480)
+        layout = QVBoxLayout(self)
+        layout.setSpacing(14)
+        layout.addWidget(label("Choose a model", "heading"))
+        layout.addWidget(label("Chat and task planning send your request and relevant session context "
+                               "to this service. Direct commands skip the model.", "muted"))
+        form = QFormLayout()
+        form.setVerticalSpacing(10)
+        self.provider = QComboBox()
+        for name, service in PROVIDERS.items():
+            self.provider.addItem(service.label, name)
+        self.provider.setCurrentIndex(self.provider.findData(window.model.provider))
+        self.model = QComboBox()
+        self.model.setEditable(True)
+        self.model.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.model.lineEdit().setPlaceholderText("Enter the model ID")
+        self.endpoint = QLineEdit()
+        self.endpoint.setPlaceholderText("https://your-service.example/v1")
+        self.key = QLineEdit()
+        self.key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.key.setPlaceholderText("Leave blank to keep the existing key")
+        form.addRow("Provider", self.provider)
+        form.addRow("Model", self.model)
+        form.addRow("Base URL", self.endpoint)
+        form.addRow("API key", self.key)
+        layout.addLayout(form)
+        self.forget = QCheckBox("Remove the saved key for this service")
+        self.forget.toggled.connect(self.key.setDisabled)
+        layout.addWidget(self.forget)
+        self.hint = label("", "muted")
+        layout.addWidget(self.hint)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        actions.addWidget(button("Cancel", self.reject))
+        apply = button("Save settings", self.accept, primary=True)
+        apply.setDefault(True)
+        actions.addWidget(apply)
+        layout.addLayout(actions)
+        self.provider.currentIndexChanged.connect(self.load_provider)
+        self.endpoint.textChanged.connect(self.reset_key)
+        self.load_provider()
+
+    def reset_key(self):
+        self.key.clear()
+        self.forget.setChecked(False)
+
+    def load_provider(self):
+        self.reset_key()
+        name = self.provider.currentData()
+        service = PROVIDERS[name]
+        settings = self.parent().settings
+        self.model.clear()
+        self.model.addItems(service.models)
+        self.model.setEditText(settings.value(f"models/{name}", self.model.currentText(), type=str))
+        self.endpoint.setReadOnly(name != "custom")
+        self.endpoint.setText(service.url or settings.value("custom_url", "", type=str))
+        self.key.setEnabled(bool(service.variable))
+        self.forget.setVisible(bool(service.variable))
+        if not service.variable:
+            self.key.setPlaceholderText("No API key required")
+            self.hint.setText(f"Start the {service.label} server and enter the ID of an installed model.")
+        else:
+            self.key.setPlaceholderText("Leave blank to keep the existing key")
+            storage = ("Windows Credential Manager stores the key." if self.parent().credentials is not None
+                       else "Keys entered here last until this window closes.")
+            self.hint.setText(f"{storage} You can also set {service.variable}." +
+                              (" Set SHELL_AGENT_BASE_URL to the same address." if name == "custom" else ""))
+
+    def accept(self):
+        provider = self.provider.currentData()
+        try:
+            model = select_model(self.model.currentText(), provider, self.endpoint.text() if provider == "custom" else None)
+            self.parent().save_model(model, self.key.text().strip(), self.forget.isChecked())
+        except ValueError as error:
+            self.hint.setText(str(error))
+            return
+        except CREDENTIAL_ERRORS:
+            self.hint.setText("Could not update Windows Credential Manager. Check your account permissions.")
+            return
+        super().accept()
 
 
 class CommandEditor(QDialog):
@@ -114,39 +193,57 @@ class PermissionMode(IntEnum):
 def permission_choices(layout, title="Execution permissions"):
     box = QGroupBox(title)
     box.setObjectName("permissions")
-    choices = QVBoxLayout(box)
-    choices.setSpacing(5)
+    content = QVBoxLayout(box)
+    content.setContentsMargins(7, 10, 7, 6)
+    content.setSpacing(4)
+    choices = QHBoxLayout()
+    choices.setSpacing(3)
+    content.addLayout(choices)
+    hint = label("", "muted")
+    content.addWidget(hint)
     group = QButtonGroup(box)
     for mode, text, tooltip in (
         (PermissionMode.DEFAULT, "Default",
-         "Use built-in operations and restricted Git checks locally. Other commands use a private workspace copy."),
-        (PermissionMode.WORKSPACE, "Require workspace copy",
-         "Run in an isolated writable copy. Review the changes before applying them to your files."),
-        (PermissionMode.ISOLATED, "Read-only sandbox",
-         "Require OS isolation, a read-only project and no network."),
-        (PermissionMode.HOST, "Use current account permissions",
-         "A reviewed command can access files and the network as your account."),
+         "Use limited local operations or an isolated copy. Review each command."),
+        (PermissionMode.WORKSPACE, "Workspace",
+         "Use a private copy with no network. Review changes before applying."),
+        (PermissionMode.ISOLATED, "Read-only",
+         "Require isolation. No network or changes to the project."),
+        (PermissionMode.HOST, "Host",
+         "Run as your account with access to your files and network."),
     ):
-        choice = QRadioButton(text)
+        choice = QPushButton(text)
+        choice.setCheckable(True)
+        choice.setObjectName("permission")
         choice.setToolTip(tooltip)
+        choice.setAccessibleDescription(tooltip)
+        choice.toggled.connect(lambda checked, text=tooltip: checked and hint.setText(text))
         group.addButton(choice, mode)
-        choices.addWidget(choice)
+        choices.addWidget(choice, 1)
     group.button(PermissionMode.DEFAULT).setChecked(True)
     layout.addWidget(box)
     return group
 
 
-def review_document(spec):
+def review_document(spec, colors):
     def literal(value):
         if isinstance(value, str) and value and value.strip() == value and value.isprintable():
             return escape(value)
-        return escape(json.dumps(value, ensure_ascii=False))
+        return escape(json.dumps(value, ensure_ascii=isinstance(value, str) and not value.isprintable()))
 
     def section(title, value):
         return (f'<p style="margin: 0 0 9px 0"><b>{title}</b><br>'
                 f'<span style="font-family: monospace; white-space: pre-wrap">{value}</span></p>')
 
     parts = []
+    if "executable" in spec:
+        command = display_command([spec["executable"], *spec["arguments"]])
+        parts.append(f'<p style="margin:0"><b>Command</b></p>'
+                     f'<pre style="white-space:pre-wrap;background:{colors["code"]};'
+                     f'color:{colors["code_text"]}">{escape(command)}</pre>')
+    for title, key in (("Working directory", "cwd"), ("Host workspace", "workspace_source")):
+        if key in spec:
+            parts.append(section(title, literal(spec[key])))
     if "correction" in spec:
         context = spec["correction"]
         parts.append(section(f"Previous exit {context['exit_code']}", literal(context["stderr"] or "No stderr")))
@@ -168,7 +265,7 @@ def review_document(spec):
                            for key, value in spec["request"].items())
         parts.append(section("File query", rows))
     for title, key in (
-        ("Working directory", "cwd"), ("Host workspace", "workspace_source"), ("Directory", "directory"),
+        ("Directory", "directory"),
         ("Source", "source"), ("Columns in output order", "columns"), ("Reviewed URL", "url"),
         ("Bytes per file", "bytes_per_file"), ("Maximum entries", "max_entries"),
         ("Guest output path", "guest_output"), ("Destination", "destination"), ("Output", "output"),
@@ -221,6 +318,9 @@ def file_result_document(action, payload, colors):
 
 def review_permissions(spec):
     policy = spec.get("policy")
+    if spec.get("decision") == "host_review_required":
+        return (spec["reason"] + " Review with your account’s file and network access for this command only. "
+                "You will still need to approve the command.")
     if policy == "host":
         return "Current account permissions\nCan read and change files and use the network as your account."
     name = {"isolated": "OS isolation", "restricted": "Restricted access",
@@ -239,7 +339,7 @@ DRAFT_DEFAULTS = {
     "question": "", "chat_permissions": PermissionMode.DEFAULT,
     "request": "", "stepwise": True, "expected_output": "", "expected_report": "",
     "task_permissions": PermissionMode.DEFAULT,
-    "command_line": "", "command_output": "", "command_permissions": PermissionMode.DEFAULT,
+    "command_line": "", "command_output": "", "command_shell": False, "command_permissions": PermissionMode.DEFAULT,
 }
 RUN_OPERATIONS = {
     "workspace_changes": "Review workspace changes",
@@ -350,20 +450,17 @@ class Desktop(QMainWindow):
         self.chat_view_session = None
         self.input_drafts = {}
         self.credentials = WinVaultKeyring() if os.name == "nt" else None
-        self.environment_key = os.getenv("DEEPSEEK_API_KEY") or ""
-        self.saved_key = ""
-        self.key_notice = ""
+        self.session_keys = {}
         if self.credentials is not None:
             self.credentials.persist = "local machine"
-            try:
-                self.saved_key = self.credentials.get_password(*CREDENTIAL) or ""
-            except CREDENTIAL_ERRORS:
-                self.key_notice = "Windows Credential Manager is unavailable."
 
         self.setWindowTitle("Shell Agent")
         self.resize(1330, 800)
         self.setMinimumSize(920, 630)
         self.settings = QSettings(str(state.folder / "desktop.ini"), QSettings.Format.IniFormat)
+        provider = self.settings.value("provider", "deepseek", type=str)
+        self.model = select_model(self.settings.value(f"models/{provider}"), provider,
+                                  self.settings.value("custom_url") if provider == "custom" else None)
         scheme = QApplication.styleHints().colorScheme()
         default_theme = "dark" if scheme == Qt.ColorScheme.Dark else "light"
         theme = self.settings.value("theme", default_theme, type=str)
@@ -422,7 +519,8 @@ class Desktop(QMainWindow):
         header.addWidget(self.build_theme_picker(), alignment=Qt.AlignmentFlag.AlignTop)
         content.addLayout(header)
         setup = QHBoxLayout()
-        setup.addWidget(button("DeepSeek key", self.configure_key))
+        self.model_button = button("Model settings", self.configure_model)
+        setup.addWidget(self.model_button)
         self.key_status = label("", "muted")
         setup.addWidget(self.key_status)
         self.isolation_status = label("", "muted")
@@ -430,7 +528,7 @@ class Desktop(QMainWindow):
         self.probe_button = button("Check sandbox", self.check_isolation)
         setup.addWidget(self.probe_button, alignment=Qt.AlignmentFlag.AlignTop)
         content.addLayout(setup)
-        self.update_key_status()
+        self.load_model()
         split = QSplitter(Qt.Orientation.Horizontal)
         split.setChildrenCollapsible(False)
         split.setHandleWidth(12)
@@ -452,34 +550,44 @@ class Desktop(QMainWindow):
         self.timer.start(35)
         self.check_isolation()
 
-    def update_key_status(self):
-        status = ("DeepSeek key configured" if self.saved_key or self.environment_key
-                  else "DeepSeek key missing")
-        self.key_status.setText(status)
-        self.key_status.setToolTip(self.key_notice)
+    def configure_model(self):
+        dialog = ModelDialog(self)
+        dialog.exec()
+        dialog.deleteLater()
 
-    def configure_key(self):
-        storage = ("Saved in Windows Credential Manager." if self.credentials is not None
-                   else "Kept for this window. Set DEEPSEEK_API_KEY to reuse it at launch.")
-        key, accepted = QInputDialog.getText(
-            self, "DeepSeek key", f"{storage} Submit a blank value to remove the app's key.",
-            QLineEdit.EchoMode.Password,
-        )
-        if not accepted:
-            return
-        key = key.strip()
-        try:
-            if self.credentials is not None:
-                if key:
-                    self.credentials.set_password(*CREDENTIAL, key)
-                elif self.saved_key:
-                    self.credentials.delete_password(*CREDENTIAL)
-        except CREDENTIAL_ERRORS:
-            QMessageBox.warning(self, "DeepSeek key", "Could not update Windows Credential Manager.")
-            return
-        self.saved_key = key
-        self.key_notice = ""
-        self.update_key_status()
+    def save_model(self, model, key, forget):
+        entry = model.credential
+        if self.credentials is not None:
+            if forget and self.credentials.get_password(*entry):
+                self.credentials.delete_password(*entry)
+            elif key and not forget:
+                self.credentials.set_password(*entry, key)
+        elif forget:
+            self.session_keys.pop(entry, None)
+        elif key:
+            self.session_keys[entry] = key
+        self.settings.setValue("provider", model.provider)
+        self.settings.setValue(f"models/{model.provider}", model.name)
+        if model.provider == "custom":
+            self.settings.setValue("custom_url", model.base_url)
+        self.settings.sync()
+        self.model = model
+        self.load_model()
+
+    def load_model(self):
+        entry = self.model.credential
+        self.api_key = self.session_keys.get(entry)
+        notice = self.model.base_url
+        if self.credentials is not None and self.model.service.variable:
+            try:
+                self.api_key = self.credentials.get_password(*entry)
+            except CREDENTIAL_ERRORS:
+                notice += " · Windows Credential Manager is unavailable."
+        self.api_key = self.api_key or self.model.environment_key()
+        self.model_button.setText(f"Model · {self.model.service.label}")
+        self.model_button.setToolTip("Change provider, model or API key")
+        self.key_status.setText(self.model.name if self.api_key else "Add API key")
+        self.key_status.setToolTip(notice)
 
     @property
     def draft_context(self):
@@ -539,7 +647,7 @@ class Desktop(QMainWindow):
         palette = widget_palette(self.colors)
         self.setPalette(palette)
         self.setStyleSheet(STYLE.substitute(self.colors))
-        for control in self.findChildren(QCheckBox) + self.findChildren(QRadioButton):
+        for control in self.findChildren(QCheckBox):
             control.setPalette(palette)
         self.theme_buttons[name].setChecked(True)
 
@@ -547,6 +655,7 @@ class Desktop(QMainWindow):
         self.apply_theme(name)
         self.settings.setValue("theme", name)
         self.settings.sync()
+        self.rendered_review = None
         self.render_chat()
         self.render_run()
 
@@ -624,7 +733,10 @@ class Desktop(QMainWindow):
         self.command_output.textChanged.connect(self.show_guest_output_path)
         self.show_guest_output_path(self.command_output.text())
         shell = "PowerShell" if os.name == "nt" else "Bash"
-        layout.addWidget(label(f"Quote paths with spaces. For pipes or redirects, use {shell} explicitly.", "muted"))
+        self.command_shell = QCheckBox(f"Run this line through {shell}")
+        self.command_shell.toggled.connect(self.edited)
+        layout.addWidget(self.command_shell)
+        layout.addWidget(label(f"Quote paths with spaces. Select {shell} for built-ins, pipes and redirects.", "muted"))
         self.command_permissions = permission_choices(layout)
         self.command_permissions.idToggled.connect(lambda _mode, checked: checked and self.edited())
         self.command_permissions.idToggled.connect(
@@ -675,6 +787,9 @@ class Desktop(QMainWindow):
         review_header = QHBoxLayout()
         self.review_title = label("Review & output", "heading")
         review_header.addWidget(self.review_title, 1)
+        self.copy_review_button = button("Copy", self.copy_review)
+        self.copy_review_button.setToolTip("Copy the full launch command with the resolved program path")
+        review_header.addWidget(self.copy_review_button)
         self.edit_review_button = button("Edit", self.edit_review)
         review_header.addWidget(self.edit_review_button)
         layout.addLayout(review_header)
@@ -715,6 +830,9 @@ class Desktop(QMainWindow):
         self.review_preview.setOpenLinks(False)
         self.review_preview.hide()
         layout.addWidget(self.review_preview, 1)
+        self.host_review = button("Review on host", lambda: self.decide(True))
+        self.host_review.hide()
+        layout.addWidget(self.host_review, alignment=Qt.AlignmentFlag.AlignLeft)
         self.rendered_review = None
         self.raw_output_button = button("Show raw output", self.render_run)
         self.raw_output_button.setCheckable(True)
@@ -889,7 +1007,8 @@ class Desktop(QMainWindow):
         if self.worker is not None:
             return
         try:
-            argv = parse_command_line(self.command_line.text())
+            parse = shell_command if self.command_shell.isChecked() else parse_command_line
+            argv = parse(self.command_line.text())
         except ValueError as error:
             self.statusBar().showMessage(str(error))
             return
@@ -906,7 +1025,8 @@ class Desktop(QMainWindow):
         def work(run, confirm, show, write, sandbox):
             return run_command(run, argv, confirm, show, write, host=host, cancelled=self.cancelled.is_set,
                                sandbox=sandbox, require_isolation=require_isolation, target_scope=target_scope,
-                               export_name=export_name, workspace_write=workspace_write, editable=kind == "preview")
+                               export_name=export_name, workspace_write=workspace_write, editable=kind == "preview",
+                               offer_host=True)
 
         self.start_job(kind, work, summary=Path(argv[0]).name)
 
@@ -923,19 +1043,19 @@ class Desktop(QMainWindow):
         if report is not None and not report_filename_valid(report):
             self.statusBar().showMessage("Enter a new workspace .json filename for the expected report.")
             return
-        key = self.saved_key or self.environment_key
+        key = self.api_key
         if not key:
-            self.statusBar().showMessage("Choose DeepSeek key to configure task planning.")
+            self.statusBar().showMessage("Open Model settings to add an API key for task planning.")
             return
         mode = self.task_permissions.checkedId()
-        options = dict(api_key=key, stepwise=stepwise, expected_output=output, expected_report=report,
+        options = dict(api_key=key, stepwise=stepwise, expected_output=output, expected_report=report, offer_host=True,
                        planner_context=planner_context, workspace_write=mode == PermissionMode.WORKSPACE,
                        host=mode == PermissionMode.HOST, cancelled=self.cancelled.is_set, editable=True)
         self.ensure_session()
         self.task_sessions.add(self.draft_context)
         self.tabs.setTabVisible(self.task_tab, True)
         self.tabs.setCurrentIndex(self.task_tab)
-        self.start_job("task", partial(natural_task, request=request, model=None, **options),
+        self.start_job("task", partial(natural_task, request=request, model=self.model, **options),
                        summary=request, require_isolation=mode == PermissionMode.ISOLATED)
 
     def send_chat(self):
@@ -944,7 +1064,7 @@ class Desktop(QMainWindow):
         question = self.question.text().strip()
         if not question or self.worker is not None:
             return
-        key = self.saved_key or self.environment_key
+        key = self.api_key
         followup = requests_exact_preview(question)
         preview = self.chat_previews.get(self.session) if followup else None
         prior_goal = None
@@ -953,7 +1073,7 @@ class Desktop(QMainWindow):
             if history and history[0]["run_id"] == self.chat_task_turns[self.session]:
                 prior_goal = json.loads(history[0]["answer"])["task_request"]
         if not key and not followup:
-            self.chat_status[self.session] = "Choose DeepSeek key to configure chat."
+            self.chat_status[self.session] = "Open Model settings to add an API key for chat."
             self.render_chat()
             return
         self.ensure_session()
@@ -963,7 +1083,7 @@ class Desktop(QMainWindow):
         self.question.clear()
         self.chat_status.pop(self.session, None)
         self.chat_drafts[self.session] = ChatDraft(question, self.state.chat_turns(self.session))
-        self.start_job("chat", partial(self.ask, question=question, key=key, followup=followup,
+        self.start_job("chat", partial(self.ask, question=question, key=key, model=self.model, followup=followup,
                                        prior_goal=format_command(preview.command) if preview else prior_goal,
                                        host=self.chat_permissions.checkedId() == PermissionMode.HOST,
                                        workspace_write=self.chat_permissions.checkedId() == PermissionMode.WORKSPACE,
@@ -971,7 +1091,7 @@ class Desktop(QMainWindow):
                        summary=question)
         self.chat_output.moveCursor(QTextCursor.MoveOperation.End)
 
-    def ask(self, run, *, question, key, followup=False, prior_goal=None, host=False, require_isolation=False,
+    def ask(self, run, *, question, key, model, followup=False, prior_goal=None, host=False, require_isolation=False,
             workspace_write=False):
         from openai import OpenAIError
 
@@ -989,16 +1109,16 @@ class Desktop(QMainWindow):
                 run.state.save_chat_turn(run.session, question, response.model_dump_json(), run_id=run.id)
                 notes = []
             else:
-                with chat_client(key) as client:
+                with chat_client(key, model) as client:
                     response, notes = ask(
                         run.state, run.session, client, question, workspace=run.workspace, run_id=run.id,
-                        offer_tasks=True, host=host, require_isolation=require_isolation,
+                        model=model, offer_tasks=True, host=host, require_isolation=require_isolation,
                         workspace_write=workspace_write,
                         on_text=lambda text: self.events.put(("chat_delta", (run.session, text))),
                     )
         except (OpenAIError, ValueError) as error:
             run.transition("planning", "failed", "chat_failed", done=True)
-            notice = f"Chat failed ({type(error).__name__}). Check the model connection or try again."
+            notice = provider_error("Chat", error)
         else:
             run.transition("planning", "completed", "chat_closed", done=True)
             notice = "\n".join(f"Retrieved: {note['title']} ({note['source']})" for note in notes)
@@ -1019,8 +1139,8 @@ class Desktop(QMainWindow):
             self.chat_task_turns.pop(self.session)
             self.review_chat()
             return
-        if not (self.saved_key or self.environment_key):
-            self.statusBar().showMessage("Choose DeepSeek key to configure task planning.")
+        if not self.api_key:
+            self.statusBar().showMessage("Open Model settings to add an API key for task planning.")
             return
         current = history[0]
         goal = json.loads(current["answer"])["task_request"].strip()
@@ -1037,6 +1157,11 @@ class Desktop(QMainWindow):
         command = self.chat_previews[self.session].command
         QApplication.clipboard().setText(format_command(command))
         self.statusBar().showMessage("Command copied.", 3000)
+
+    def copy_review(self):
+        spec = json.loads(self.pending[1])
+        QApplication.clipboard().setText(format_command([spec["executable"], *spec["arguments"]]))
+        self.statusBar().showMessage("Launch command copied.", 3000)
 
     def edit_preview(self):
         proposal = self.chat_previews[self.session]
@@ -1084,7 +1209,7 @@ class Desktop(QMainWindow):
             else:
                 self.events.put(("output", message + "\n"))
 
-        def confirm(prompt, *, command=None):
+        def confirm(prompt, *, command=None, host_request=False):
             if self.cancelled.is_set():
                 return None
             self.events.put(("review", (prompt.removesuffix(" [y/N] "), preview, command)))
@@ -1136,10 +1261,10 @@ class Desktop(QMainWindow):
         if parent is not None:
             phase = parent.data(0, Qt.ItemDataRole.UserRole + 2)["phase"]
             parent.setText(1, phase.replace("_", " ").title())
+        self.command_approved = answer is True and self.approve.isEnabled()
         self.pending = None
         self.review_arguments = None
         self.pending_review_item = None
-        self.command_approved = answer is True
         self.answer.put(answer)
         item = self.timeline.currentItem()
         if answer is not None and item is not None and item.parent() is not None:
@@ -1329,8 +1454,12 @@ class Desktop(QMainWindow):
             self.timeline.setCurrentItem(items.get(preferred, self.timeline.topLevelItem(0)))
         self.timeline.expandAll()
         row_height = max(self.timeline.sizeHintForRow(0), self.timeline.fontMetrics().height() + 8)
-        history_height = self.timeline.header().sizeHint().height() + max(1, len(history)) * row_height + 16
-        self.timeline.setFixedHeight(min(history_height, 165))
+        reviewing = self.pending_review_item is not None
+        self.timeline.setHeaderHidden(reviewing)
+        history_height = self.timeline.header().sizeHint().height() + max(1, len(history)) * row_height + 18
+        self.timeline.setFixedHeight(row_height + 18 if reviewing else min(history_height, 165))
+        if reviewing:
+            self.timeline.scrollToItem(self.pending_review_item)
         self.timeline.blockSignals(False)
         session = self.session_list.currentItem()
         self.session_title.setText(session.text() if session else "Shell Agent")
@@ -1345,7 +1474,7 @@ class Desktop(QMainWindow):
             "Choose the directory used by new runs." if idle else "Finish or cancel the active run to change the workspace."
         )
         for widget in (self.change_workspace_button, self.send_button, self.submit_button, self.task_button, self.request,
-                       self.task_permissions.parent(), self.stepwise, self.chat_permissions.parent()):
+                       self.task_permissions.parent(), self.stepwise, self.chat_permissions.parent(), self.model_button):
             widget.setEnabled(idle)
         self.expected_output.setEnabled(idle and self.stepwise.isChecked())
         self.expected_report.setEnabled(idle and self.stepwise.isChecked())
@@ -1377,7 +1506,8 @@ class Desktop(QMainWindow):
                          f'<p><b>Shell Agent</b><br>{answer}</p>')
             command = reply.get("command")
             if command:
-                preview = format_command(command) if isinstance(command, list) else command
+                preview = display_command(command) if isinstance(command, list) else command
+                turns.append('<p style="margin-bottom:2px"><b>Command preview</b></p>')
                 turns.append(f'<pre style="white-space:pre-wrap;background:{self.colors["code"]};'
                              f'color:{self.colors["code_text"]}">{escape(preview)}</pre>')
         if draft:
@@ -1385,7 +1515,7 @@ class Desktop(QMainWindow):
             turns.append(f'<p style="color:{accent}"><b>You</b><br>{question}</p>')
             answer = escape(draft.answer).replace("\n", "<br>")
             if not answer and not self.chat_status.get(self.session):
-                answer = f'<span style="color:{self.colors["muted"]}">Waiting for DeepSeek…</span>'
+                answer = f'<span style="color:{self.colors["muted"]}">Waiting for {self.model.service.label}…</span>'
             if answer:
                 turns.append(f'<p><b>Shell Agent</b><br>{answer}</p>')
         self.chat_output.setHtml("".join(turns))
@@ -1394,6 +1524,7 @@ class Desktop(QMainWindow):
         else:
             scroll.setValue(position)
         self.chat_notice.setText(self.chat_status.get(self.session, ""))
+        self.chat_notice.setVisible(bool(self.chat_notice.text()))
 
     def render_run(self, *_args):
         item = self.timeline.currentItem()
@@ -1417,7 +1548,7 @@ class Desktop(QMainWindow):
         failure = failure_summary(outcome) if outcome is not None else ""
         self.run_failure.setText(failure)
         self.run_failure.setVisible(bool(failure))
-        self.review_context.setVisible(item is not None)
+        self.review_context.setVisible(item is not None and not eligible)
         if item is None:
             self.review_context.clear()
         else:
@@ -1427,16 +1558,17 @@ class Desktop(QMainWindow):
             self.review_context.setText(context)
         self.review_permissions.setVisible(eligible)
         self.review_preview.setVisible(eligible)
+        spec = json.loads(self.pending[1]) if eligible else {}
+        self.copy_review_button.setVisible("executable" in spec)
         if eligible:
             prompt, preview = self.pending
             self.review_title.setText(prompt)
             if self.rendered_review != preview:
-                spec = json.loads(preview)
                 self.review_permissions.setText(review_permissions(spec))
                 self.review_permissions.setProperty("host", spec.get("policy") == "host")
                 self.review_permissions.style().unpolish(self.review_permissions)
                 self.review_permissions.style().polish(self.review_permissions)
-                self.review_preview.setHtml(review_document(spec))
+                self.review_preview.setHtml(review_document(spec, self.colors))
                 self.review_preview.moveCursor(QTextCursor.MoveOperation.Start)
                 self.rendered_review = preview
         else:
@@ -1454,7 +1586,10 @@ class Desktop(QMainWindow):
                 }.get(outcome["phase"], title)
             self.review_title.setText(title)
             self.rendered_review = None
-        self.approve.setEnabled(eligible)
+        choosing_host = spec.get("decision") == "host_review_required"
+        self.host_review.setVisible(choosing_host)
+        self.approve.setVisible(not choosing_host)
+        self.approve.setEnabled(eligible and not choosing_host)
         self.decline.setEnabled(eligible)
         message = ""
         if run is not None:

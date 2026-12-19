@@ -1,9 +1,22 @@
 import unittest
 
-from shell_agent.command_input import format_command, parse_command_line
+from shell_agent.command_input import display_command, format_command, parse_command_line, shell_command
 
 
 class CommandInputTests(unittest.TestCase):
+    def test_script_choice_keeps_exact_text_and_control_characters_are_visible(self):
+        script = "echo 'one two' | sort\n echo three"
+        self.assertEqual(shell_command(script, windows=False), ["bash", "-c", script])
+        self.assertEqual(shell_command(script, windows=True),
+                         ["powershell", "-NoProfile", "-NonInteractive", "-Command", script])
+        text = display_command(["example", "a\u202eb", "hello\x1b[0m", script])
+        self.assertIn(r"\u202e", text)
+        self.assertIn(r"\x1b", text)
+        self.assertIn(r"\n", text)
+        self.assertNotIn("\n", text)
+        with self.assertRaises(ValueError):
+            shell_command(" ")
+
     def test_editor_round_trips_scripts_and_rejects_a_second_unquoted_command(self):
         argv = ["a path/tool", "", "Felix's file", 'a "quote"', "中文", "a\\", "line 1\nline 2 | cat", "$x"]
         for windows in (False, True):

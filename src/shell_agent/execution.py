@@ -11,6 +11,7 @@ from time import monotonic, sleep
 
 import psutil
 
+from .readonly_git import local_repository, restricted_arguments
 from .sandbox import EXPORT_LIMIT, LinuxSandbox
 from .tool_help import binary_fingerprint
 from .windows_sandbox import WindowsSandbox
@@ -61,9 +62,17 @@ class Proposal:
                     "mode": self.mode, "policy": self.policy, "targets": None,
                     "output": "captured stdout and stderr",
                     "effects": effects, **export}
+        if self.policy == "host":
+            effects = "current-account file and network access; targets unknown"
+        elif self.arguments == ("--version",):
+            effects = "read installed Git version"
+        elif not os.path.lexists(self.cwd / ".git"):
+            effects = "No local .git directory. Select the repository root for restricted Git reads."
+        else:
+            effects = "read Git repository and working tree"
         return {**identity, "decision": "approval_required", "reason": self.policy + "_command",
                 "output": "captured stdout and stderr; host code may redirect output" if self.policy == "host" else "captured stdout and stderr",
-                "effects": "current-account file and network access; targets unknown" if self.policy == "host" else "read Git metadata",
+                "effects": effects,
                 "executable": str(self.executable), "arguments": self.arguments,
                 "cwd": str(self.cwd), "mode": self.mode, "policy": self.policy,
                 "targets": self.targets}
@@ -104,12 +113,8 @@ def propose(command, cwd, *, host=False, sandbox=None):
     requested = Proposal(name, args, cwd)
     if name == "git" and args[:1] == ("clean",):
         raise Denied("Denied: deleting untracked files is outside the approved operations.")
-    if name == "git" and args[:1] == ("status",) and all(arg in {
-        "--short", "-s", "--branch", "-b", "--porcelain", "--porcelain=v1",
-        "--untracked-files=no", "--untracked-files=normal", "--untracked-files=all"
-    } for arg in args[1:]):
-        args = ("--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--ignore-submodules=all", *args[1:])
-    elif name != "git" or args != ("--version",):
+    args = restricted_arguments(args) if name == "git" else None
+    if args is None:
         preview = {**requested.details(), "decision": "unsupported", "reason": "outside_restricted_scope",
                    "effects": "none; command will not start"}
         raise PolicyError("outside_restricted_scope", "Requested command: " + json.dumps(preview) +
@@ -234,16 +239,18 @@ def run_process(proposal, run, cancelled, private_copy=None):
         return ProcessResult(*result), event
     env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR") if key in os.environ}
     if proposal.policy == "host":
+        paths = ("HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA", "APPDATA", "TMPDIR", "TEMP", "TMP")
+        env.update({key: os.environ[key] for key in paths if key in os.environ})
         env["PATH"] = os.environ.get("PATH", os.defpath)
     elif proposal.policy == "restricted":
         env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL="",
-                   GIT_TERMINAL_PROMPT="0")
-    if proposal.policy == "restricted" and "status" in proposal.arguments:
-        config = subprocess.run([proposal.executable, "config", "--get-regexp", r"^filter\..*\.(clean|process)$"],
-                                cwd=proposal.cwd, env=env, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
-        if config.returncode != 1:
-            raise Denied("Cannot inspect status with external Git filters or unreadable configuration.")
+                   GIT_TERMINAL_PROMPT="0", GIT_PAGER="cat", GIT_NO_LAZY_FETCH="1",
+                   GIT_ATTR_NOSYSTEM="1")
+        if Path(proposal.executable).stem == "git" and proposal.arguments != ("--version",):
+            env.update(GIT_DIR=".git", GIT_WORK_TREE=".")
+            if not local_repository(proposal, env):
+                raise Denied("Select the repository root with a local .git directory. Restricted Git blocks "
+                             "external metadata, filters, includes and unreadable configuration.")
     started = monotonic()
     stdout, stderr = bytearray(), bytearray()
     truncated = False

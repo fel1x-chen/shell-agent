@@ -126,3 +126,16 @@ with patch("shell_agent.listeners.os.link", side_effect=interrupt):
             with patch("psutil.net_connections", side_effect=psutil.AccessDenied()):
                 with self.assertRaises(psutil.AccessDenied):
                     snapshot()
+
+    def test_windows_table_lookup_failure_ends_the_run_without_export(self):
+        script = """
+from unittest.mock import patch
+from shell_agent.__main__ import main
+with patch("psutil.net_connections", side_effect=RuntimeError("GetExtendedTcpTable failed")):
+    raise SystemExit(main())
+"""
+        result = self.cli("y\ny\n", command=("-c", script))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Cannot read the local TCP table", result.stdout)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse(self.destination.exists())

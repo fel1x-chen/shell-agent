@@ -11,11 +11,26 @@ class CommandEdit:
     argv: list[str]
 
 
+def shell_command(script, *, windows=os.name == "nt"):
+    if not script.strip() or "\x00" in script:
+        raise ValueError("Enter a nonempty script without null characters.")
+    if windows:
+        return ["powershell", "-NoProfile", "-NonInteractive", "-Command", script]
+    return ["bash", "-c", script]
+
+
 def format_command(arguments, *, windows=os.name == "nt"):
     if not windows:
         return shlex.join(arguments)
     return " ".join(arg if re.fullmatch(r"[A-Za-z0-9_./:\\\\-]+", arg)
                     else "'" + arg.replace("'", "''") + "'" for arg in arguments)
+
+
+def display_command(arguments):
+    """Make non-printing characters visible without changing the launch arguments."""
+    command = format_command(arguments)
+    return "".join(char if char.isprintable() else char.encode("unicode_escape").decode("ascii")
+                   for char in command)
 
 
 def parse_command_line(text: str, *, windows: bool = os.name == "nt") -> list[str]:

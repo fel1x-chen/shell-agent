@@ -2,6 +2,20 @@
 
 ## 2026-12-19
 
+- `src/shell_agent/{providers,desktop,planner}.py` offer ten services plus custom endpoints. A live Windows comparison of eight previews per OpenAI model favored `gpt-5.5` for precision. Its stream, CLI chat and planning reached the expected Git review with the Windows credential. DeepSeek remains the overall default. `pyproject.toml` identifies the unsigned candidate as 2.0.0rc1.
+
+- `src/shell_agent/{__main__,desktop,command_input,execution}.py` add explicit script entry and host home/temp paths. Windows and Linux tests checked pipeline text, refusal, output and secret exclusion. An in-flight Windows suite loaded different versions of two modules during editing. Run both full suites on a frozen tree.
+
+- `src/shell_agent/{desktop,command_input,terminal}.py` display the resolved command first and preserve launch arguments. Windows 150% scaling showed native radio indicators overlapping the labels. Exclusive buttons corrected it. Permission descriptions now follow each restored draft.
+
+- `src/shell_agent/{execution,readonly_git,tasks,terminal,desktop}.py` add limited Git reads, a separate one-command host choice, then exact approval. `tests/test_command_field.py` passed with native isolation on Windows and Linux. `tests/test_overwrite.py` covers clarification and direction for explicit file pairs. Chat and task previews use the same checks. A small Windows window left too little room to review the command, so `desktop.py` and `desktop_theme.py` compact the permission and history controls.
+
+- Windows passed all 12 provider, listener and planning checks under the user account. `tests/test_providers.py` inspects eight routes with synthetic credentials. `tests/test_command_field.py` passed 37 real launches on Windows including 18 restricted Git reads. Native isolation and Linux checks remain. `src/shell_agent/overwrite.py` now asks for missing file names before planning.
+
+- `src/shell_agent/{providers,chat,planner,desktop,__main__}.py` now share model choices. Live OpenAI and DeepSeek streams returned the expected Git arguments. CLI chat and task previews reached approval on each service and all four were declined. `tests/test_desktop.py` checked saved selection and key isolation. A restricted Windows test exposed an uncaught TCP table error in `src/shell_agent/listeners.py`. Recheck on a normal account.
+
+- Added provider selection to `CHECKLIST.md`. A live OpenAI JSON response succeeded with `gpt-4.1-mini`. Use separate credentials for each provider and each custom endpoint. Never save secrets in repository files or desktop settings.
+
 - Froze `tests/command_field.json`. Each platform gets 24 explicit requests and four ambiguous ones in both languages. All 56 prompts differ from earlier JSON fixtures. Keep the previous raw evidence and first-attempt scores immutable.
 
 - Updated `CHECKLIST.md` for the usability pass. Users should see the exact command before launch and be able to review installed programs without losing their draft. Explicit isolation and the one-time approval boundary still apply.

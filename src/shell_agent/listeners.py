@@ -23,7 +23,11 @@ def snapshot() -> dict:
 
     names = {}
     rows = []
-    for conn in psutil.net_connections(kind="tcp"):
+    try:
+        connections = psutil.net_connections(kind="tcp")
+    except RuntimeError as error:
+        raise OSError(f"Cannot read the local TCP table. {error}") from error
+    for conn in connections:
         if conn.status != psutil.CONN_LISTEN:
             continue
         pid = conn.pid

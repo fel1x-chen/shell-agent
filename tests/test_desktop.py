@@ -73,7 +73,7 @@ class DesktopTests(unittest.TestCase):
         self.until(lambda: self.ui.worker is None)
 
     def test_setup_shows_missing_isolation_and_accepts_key_without_restart(self):
-        from shell_agent.desktop import CREDENTIAL
+        from shell_agent.desktop import ModelDialog
         from shell_agent.sandbox import IsolationUnavailable
 
         self.until(self.ui.probe_button.isEnabled)
@@ -83,18 +83,96 @@ class DesktopTests(unittest.TestCase):
             self.until(self.ui.probe_button.isEnabled)
         self.assertIn("Sandbox feature is disabled.", self.ui.isolation_status.text())
 
-        self.ui.environment_key = ""
-        self.ui.update_key_status()
-        self.assertEqual(self.ui.key_status.text(), "DeepSeek key missing")
-        with patch("shell_agent.desktop.QInputDialog.getText", return_value=("sample-key", True)):
-            self.ui.configure_key()
+        with patch.dict(os.environ, {"DEEPSEEK_API_KEY": ""}):
+            self.ui.load_model()
+            self.assertEqual(self.ui.key_status.text(), "Add API key")
+            dialog = ModelDialog(self.ui)
+            dialog.key.setText("sample-key")
+            self.credentials.get_password.return_value = "sample-key"
+            dialog.accept()
         if os.name == "nt":
-            self.credentials.set_password.assert_called_once_with(*CREDENTIAL, "sample-key")
-        self.assertEqual(self.ui.key_status.text(), "DeepSeek key configured")
+            self.credentials.set_password.assert_called_once_with("Shell Agent V2", "DeepSeek API key", "sample-key")
+        self.assertEqual(self.ui.key_status.text(), "deepseek-flash")
         self.ui.request.setPlainText("Show Git status")
         with patch.object(self.ui, "start_job") as start:
             self.ui.submit_task()
         self.assertEqual(start.call_args.args[1].keywords["api_key"], "sample-key")
+
+    def test_model_choice_persists_without_secrets_and_applies_to_chat_and_task(self):
+        from shell_agent.desktop import Desktop, ModelDialog
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "openai-fixture"}):
+            dialog = ModelDialog(self.ui)
+            dialog.key.setText("unsaved-deepseek-key")
+            dialog.provider.setCurrentIndex(dialog.provider.findData("openai"))
+            self.assertFalse(dialog.key.text())
+            self.assertTrue(dialog.endpoint.isReadOnly())
+            dialog.model.setEditText("gpt-5.4-mini")
+            dialog.accept()
+            self.assertEqual(self.ui.key_status.text(), "gpt-5.4-mini")
+            self.assertIn("OpenAI", self.ui.model_button.text())
+            with patch.object(self.ui, "start_job") as start:
+                self.ui.question.setText("List files")
+                self.ui.send_chat()
+                self.ui.request.setPlainText("Show Git version")
+                self.ui.submit_task()
+            chat, task = [call.args[1].keywords for call in start.call_args_list]
+            self.assertEqual((chat["key"], task["api_key"]), ("openai-fixture",) * 2)
+            self.assertEqual(chat["model"], task["model"])
+            self.assertEqual(chat["model"].name, "gpt-5.4-mini")
+            reopened = Desktop(self.folder, self.state)
+            self.assertEqual(reopened.model, self.ui.model)
+            reopened.close()
+        ini = Path(self.ui.settings.fileName()).read_text(encoding="utf-8")
+        self.assertNotIn("openai-fixture", ini)
+        self.assertNotIn("unsaved-deepseek-key", ini)
+
+    def test_custom_endpoint_edit_discards_unsaved_key_and_never_reuses_another_service_key(self):
+        from shell_agent.desktop import ModelDialog
+        dialog = ModelDialog(self.ui)
+        dialog.provider.setCurrentIndex(dialog.provider.findData("custom"))
+        dialog.model.setEditText("local-model")
+        dialog.endpoint.setText("https://models.example/first")
+        dialog.key.setText("example-key")
+        dialog.endpoint.setText("https://models.example/second")
+        self.assertFalse(dialog.key.text())
+        dialog.accept()
+        self.assertFalse(self.ui.api_key)
+        self.credentials.set_password.assert_not_called()
+        self.assertEqual(self.ui.model.base_url, "https://models.example/second")
+        self.ui.save_model(self.ui.model, "example-key", False)
+        self.assertNotIn("example-key", Path(self.ui.settings.fileName()).read_text(encoding="utf-8"))
+        self.ui.save_model(self.ui.model, "", True)
+        self.assertFalse(self.ui.api_key)
+
+    def test_host_choice_is_not_approval_and_never_changes_the_next_run(self):
+        from shell_agent.desktop import PermissionMode
+        from shell_agent.command_input import format_command
+        ui = self.ui
+        argv = [sys.executable, "-c", "print('preview')", "", "a b"]
+        with patch("shell_agent.tasks.sandbox_backend") as backend, patch("shell_agent.tasks.execute") as launch:
+            backend.return_value.resolve.side_effect = FileNotFoundError("Not available in the guest.")
+            ui.command_line.setText(format_command(argv))
+            ui.submit_command()
+            self.wait_review()
+            self.assertTrue(ui.host_review.isVisible())
+            self.assertFalse(ui.approve.isEnabled())
+            self.assertIn(format_command(argv), ui.review_preview.toPlainText())
+            ui.host_review.click()
+            self.wait_review()
+            self.assertTrue(ui.approve.isEnabled())
+            self.assertFalse(ui.host_review.isVisible())
+            self.assertIn("Current account permissions", ui.review_permissions.text())
+            launch.assert_not_called()
+            ui.decline.click()
+            self.wait_done()
+            self.assertFalse(ui.copy_review_button.isVisible())
+            self.assertEqual(ui.command_permissions.checkedId(), PermissionMode.DEFAULT)
+            ui.submit_command()
+            self.wait_review()
+            self.assertTrue(ui.host_review.isVisible())
+            ui.decline.click()
+            self.wait_done()
+            launch.assert_not_called()
 
     def test_theme_switch_keeps_the_active_review_and_is_restored(self):
         from shell_agent.desktop import Desktop
@@ -331,6 +409,30 @@ class DesktopTests(unittest.TestCase):
         self.assertFalse((self.folder / "sample.txt").exists())
         self.assertIn("Discarded", ui.output.toPlainText())
 
+    def test_script_entry_is_explicit_and_reverts_with_the_session(self):
+        from shell_agent.command_input import shell_command
+        from shell_agent.desktop import PermissionMode
+        ui = self.ui
+        script = "echo 'one two' | sort"
+        ui.command_line.setText(script)
+        ui.submit_command()
+        self.assertIsNone(ui.worker)
+        ui.command_shell.setChecked(True)
+        ui.command_permissions.button(PermissionMode.HOST).click()
+        ui.submit_command()
+        self.wait_review()
+        spec = json.loads(ui.pending[1])
+        self.assertEqual(spec["arguments"], shell_command(script)[1:])
+        self.assertEqual(spec["mode"], "shell")
+        ui.command_shell.setChecked(False)
+        self.wait_done()
+        self.assertEqual(self.state.history(self.original)[-1]["phase"], "cancelled")
+        ui.command_shell.setChecked(True)
+        ui.switch_session(self.other)
+        self.assertFalse(ui.command_shell.isChecked())
+        ui.switch_session(self.original)
+        self.assertTrue(ui.command_shell.isChecked())
+
     def test_changing_command_permission_cancels_pending_review(self):
         from shell_agent.desktop import PermissionMode
 
@@ -346,6 +448,7 @@ class DesktopTests(unittest.TestCase):
 
     def test_switching_sessions_restores_each_draft_without_cancelling_approval(self):
         from shell_agent.desktop import PermissionMode
+        from PySide6.QtWidgets import QLabel
 
         ui = self.ui
         self.assertEqual(ui.command_line.text(), "")
@@ -372,12 +475,17 @@ class DesktopTests(unittest.TestCase):
         ui.session_list.setCurrentRow(0)
         self.assertEqual(ui.request.toPlainText(), "Make both artifacts.")
         self.assertEqual(ui.task_permissions.checkedId(), PermissionMode.HOST)
+        self.assertEqual(ui.task_permissions.parent().findChild(QLabel).text(),
+                         ui.task_permissions.checkedButton().toolTip())
         self.assertTrue(ui.stepwise.isChecked())
+        self.assertFalse(ui.expected_output.isEnabled())
         self.assertEqual(ui.expected_report.text(), "ports.json")
         self.assertEqual(ui.command_line.text(), "git --version")
         self.assertTrue(ui.approve.isEnabled())
         ui.approve.click()
         self.wait_done()
+        self.assertTrue(ui.expected_output.isEnabled())
+        self.assertTrue(ui.expected_report.isEnabled())
         ui.tabs.setCurrentIndex(1)
         self.assertEqual(ui.timeline.topLevelItem(0).text(0), "Command · git --version")
         self.assertEqual(ui.review_context.text(), "Command · git --version · Completed")
@@ -387,6 +495,8 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(ui.request.toPlainText(), "Second session draft")
         self.assertEqual(ui.task_permissions.checkedId(), PermissionMode.ISOLATED)
         self.assertFalse(ui.stepwise.isChecked())
+        self.assertFalse(ui.expected_output.isEnabled())
+        self.assertFalse(ui.expected_report.isEnabled())
         self.assertEqual(ui.command_line.text(), "other-command")
         self.assertNotIn("Second session draft", "\n".join(self.state.db.iterdump()))
 
@@ -845,6 +955,12 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(json.loads(ui.pending[1])["arguments"], ["--version"])
         self.assertEqual(ui.timeline.currentItem().text(0), "Command · git --version")
         self.assertNotIn("--short", ui.review_preview.toPlainText())
+        spec = json.loads(ui.pending[1])
+        expected = format_command([spec["executable"], "--version"])
+        self.assertIn(expected, ui.review_preview.toPlainText())
+        with patch("shell_agent.desktop.QApplication.clipboard") as clipboard:
+            ui.copy_review_button.click()
+            clipboard.return_value.setText.assert_called_once_with(expected)
         events = self.state.history(self.original)[-1]["events"]
         self.assertEqual([event["event"] for event in events],
                          ["approval_requested", "command_revised", "approval_requested"])

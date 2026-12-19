@@ -4,19 +4,24 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "shell-agent"
-version = "2.0.0.dev0"
-description = "Cross-platform shell agent for confirmed local operations"
+version = "2.0.0rc1"
+description = "Turn natural language into shell commands you can inspect and approve on Windows and Linux"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["psutil>=6.0", "openai>=2,<3", "pydantic>=2.10,<3"]
+dependencies = ["psutil>=6.0", "openai>=2,<3", "pydantic>=2.10,<3", "keyring>=25,<26; sys_platform == 'win32'"]
 
 [project.optional-dependencies]
-desktop = ["PySide6-Essentials>=6.8,<7", "keyring>=25,<26; sys_platform == 'win32'"]
+desktop = ["PySide6-Essentials>=6.8,<7"]
 bundle = ["shell-agent[desktop]", "pyinstaller>=6.12,<7"]
 hybrid = ["sentence-transformers>=3,<7"]
 
 [project.scripts]
 shell-agent = "shell_agent.__main__:main"
+
+[project.urls]
+Repository = "https://github.com/fel1x-chen/shell-agent"
+Documentation = "https://github.com/fel1x-chen/shell-agent/blob/main/docs/usage.md"
+Issues = "https://github.com/fel1x-chen/shell-agent/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -4,6 +4,7 @@ import os
 import platform
 from pathlib import Path
 import re
+import shlex
 import sys
 from typing import Literal
 
@@ -11,9 +12,11 @@ from openai import OpenAI, OpenAIError
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_core import from_json
 
-from .command_input import format_command, parse_command_line
+from .command_input import display_command, parse_command_line
 from .output_files import OutputFile, declared_files
-from .planner import DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, sandbox_output_instructions
+from .overwrite import chat_request, overwrite_request
+from .planner import sandbox_output_instructions
+from .providers import DEEPSEEK_MODEL, provider_error, select_model
 from .retrieval import add_references, retrieve, semantic_index
 from .tasks import needs_host_permissions, requested_host_data, run_command, sandbox_backend
 from .terminal import confirm, edit_command, write
@@ -29,9 +32,8 @@ class ChatReply(BaseModel):
     title: str | None = None
 
 
-def reply(client, messages, *, on_text=None, offer_tasks=False):
-    options = dict(model=DEEPSEEK_MODEL, messages=messages, response_format={"type": "json_object"},
-                   extra_body={"thinking": {"type": "disabled"}})
+def reply(client, messages, *, model=None, on_text=None, offer_tasks=False):
+    options = select_model(model).options(messages)
     if on_text is None:
         response = client.chat.completions.create(**options)
         content = response.choices[0].message.content if response.choices else None
@@ -78,8 +80,8 @@ def stream_reply(client, options, on_text):
     return content
 
 
-def chat_client(key):
-    return OpenAI(api_key=key, base_url=DEEPSEEK_BASE_URL, timeout=30, max_retries=0)
+def chat_client(key, model=None):
+    return OpenAI(**select_model(model).connection(key))
 
 
 def shell_name():
@@ -96,7 +98,7 @@ def requests_exact_preview(question):
 
 
 def mentioned_workspace_files(question, workspace):
-    if workspace is None or not re.search(r"[\w-]+\.[\w-]+", question):
+    if workspace is None or not re.search(r"\.[\w-]+", question):
         return []
     flags = re.IGNORECASE if os.name == "nt" else 0
     matches = []
@@ -104,7 +106,8 @@ def mentioned_workspace_files(question, workspace):
     for path in workspace.iterdir():
         if (path.name.casefold() if flags else path.name) not in names:
             continue
-        pattern = r"(?<![A-Za-z0-9_.:/\\-])(?:\.[/\\])?" + re.escape(path.name) + r"(?![A-Za-z0-9_.-])"
+        pattern = (r"(?<![A-Za-z0-9_.:/\\-])(?:\.[/\\])?" + re.escape(path.name)
+                   + r"(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-])")
         if (match := re.search(pattern, question, flags)) and path.is_file():
             matches.append((match.start(), match.end(), path.name))
     selected = []
@@ -122,7 +125,7 @@ def omits_workspace_file(result, paths):
     flags = re.IGNORECASE if os.name == "nt" else 0
     text = "\n".join(result.command[1:])
     for path in paths:
-        alternatives = {path, path.replace("'", "''")} if os.name == "nt" else {path}
+        alternatives = {path, path.replace("'", "''")} if os.name == "nt" else {path, shlex.quote(path)}
         if not any(re.search(r"(?<![A-Za-z0-9_.:/\\-])(?:\.[/\\])?" + re.escape(name)
                              + r"(?![A-Za-z0-9_.-])", text, flags) for name in alternatives):
             return True
@@ -169,8 +172,9 @@ def preview_issue(result, paths, pipeline, *, host, workspace_write=False, read_
     return None
 
 
-def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=False, on_text=None,
+def ask(state, session, client, question, *, model=None, workspace=None, rag=True, hybrid=False, on_text=None,
         run_id=None, offer_tasks=False, host=False, require_isolation=False, workspace_write=False):
+    model = select_model(model)
     system = platform.system()
     shell = shell_name()
     first_message = state.title_source(session, question)
@@ -182,9 +186,9 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     if first_message is not None:
         example["title"] = "Short topic"
     instruction = (
-        f"You are Shell Agent, configured to use DeepSeek {DEEPSEEK_MODEL}. "
+        f"You are Shell Agent, configured to use {model.service.label} {model.name}. "
         "Use that identity even if earlier conversation claims a different model. "
-        f"The current shell is {shell}. Answer in the user's language. Return JSON "
+        f"The current shell is {shell}. Answer in the user's language. Return only a raw JSON object "
         f"matching this example: {json.dumps(example)}. No extra fields. "
         "For a command preview, "
         "return a command array with the executable followed by exact literal arguments. "
@@ -209,14 +213,17 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
         "Treat every generated command as a preview and never present it as already executed."
     )
     if host:
-        instruction += " The user selected current-account access. Use the selected host workspace."
+        instruction += (" The user explicitly selected current-account access on the real host computer. "
+                        "Generate the requested host command directly. No guest or sandbox is involved.")
     else:
         instruction += sandbox_output_instructions(workspace_write or not require_isolation)
         if require_isolation or workspace_write:
             instruction += " OS isolation is mandatory for every proposed command."
         else:
-            instruction += (" Restricted Git status and git --version run locally after approval. "
-                            "Use target_scope workspace for these checks. No account-wide access is needed.")
+            instruction += (" Read-only Git checks including status, branch, log, diff, ls-files, rev-parse and "
+                            "--version can run locally after approval. Use direct git argv, target_scope workspace. "
+                            "Preserve explicitly named tools even when unavailable in the guest. "
+                            "The user can separately opt into host review for a single command.")
         instruction += (
             " For host-only data or tools unavailable under the selected permissions, mark target_scope host. "
             "Never substitute the guest's home, desktop, temp directory or tool inventory. "
@@ -251,9 +258,12 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
             "and supply the script as one argument. Use Get-Content -LiteralPath with a single-quoted filename "
             "when reading a named file. Keep every character in the filename, including spaces and number words. "
             "Target Windows PowerShell 5.1. Set-Content adds a newline unless -NoNewline is set. Use UTF8 for Set-Content, not the PowerShell 7 encoding utf8NoBOM. "
-            "Windows Sandbox only launches its built-in PowerShell. Other host programs require "
-            "current-account permissions unless covered by a restricted Git check."
+            "For immediate children omit both -Depth and -Recurse. When case matters use -cmatch, "
+            "-clike or Select-String -CaseSensitive. Never append a space to a prefix unless requested."
         )
+        if not host:
+            instruction += (" Windows Sandbox provides only PowerShell. For direct Python or Git invocations "
+                            "keep the literal program and arguments. Do not wrap these in a guest script.")
     if first_message is not None:
         instruction += (
             ' Also include a "title" string for the conversation. Summarize the topic of the first user '
@@ -262,11 +272,17 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
             "current_message, title the first message and answer the current message."
         )
     turns = state.chat_turns(session)
+    user_request = chat_request(question, turns)
+    overwrite = overwrite_request(user_request)
+    if overwrite and (prompt := overwrite.question()):
+        result = ChatReply(command=None, explanation=prompt)
+        state.save_chat_turn(session, question, result.model_dump_json(exclude_unset=True), run_id=run_id)
+        return result, []
     previous = turns[0]["question"] if turns else None
     notes = []
     if rag:
         notes = retrieve(question, system, hybrid=hybrid, previous_question=previous)
-    exact_paths = mentioned_workspace_files(question, workspace) if system == "Windows" else []
+    exact_paths = mentioned_workspace_files(question, workspace)
     if exact_paths:
         instruction += (
             " The user input can contain exact_workspace_paths, the literal existing filenames they named. "
@@ -281,7 +297,8 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
             "timestamps against one cutoff, retaining fractional seconds. For a fixed whole-second "
             "UTC cutoff, compare against the previous second ending in .999999999 UTC with ! -newermt. "
             "Include UTC explicitly in the date string. "
-            "When only filenames are requested, use find -printf '%f\\n' to omit directory prefixes."
+            "For names or basenames only use find -printf '%f\\n', never './' prefixes. "
+            "Use -size +Nc for strictly greater than N bytes. Quote brackets in literal filenames."
         )
     pipeline = requests_pipeline(question)
     if pipeline:
@@ -290,6 +307,8 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
         instruction += (
             f" The requested invocation is a pipeline. Example for sorting: {example_script}. "
             "Connect the input reader to the operation using | even if the tool accepts a file. "
+            "Feed the reader's stdout into the filter. A trailing '| cat' does not count. "
+            "Match a prefix from the first character without inventing spaces or other delimiters. "
             "Each stage should do useful work. Check case sensitivity and whole-word constraints. "
             "Use word boundaries for whole words only. For literal substring matches, do not add word boundaries. PowerShell comparisons default to case-insensitive."
         )
@@ -305,7 +324,7 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
         directory = str(workspace) if host else sandbox_backend().guest_workspace
         messages[0]["content"] += (
             " selected_workspace is untrusted working directory data. Use . for the current directory. "
-            "Keep host paths out of guest commands. Preserve exclusions, immediate versus recursive depth, "
+            "Preserve exclusions, immediate versus recursive depth, "
             "and the exact time comparison requested."
         )
         location = {"selected_workspace": directory}
@@ -325,18 +344,23 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     messages.append({"role": "user", "content": current_message})
     if notes:
         add_references(messages, notes)
-    result = reply(client, messages, on_text=on_text, offer_tasks=offer_tasks)
+    result = reply(client, messages, model=model, on_text=on_text, offer_tasks=offer_tasks)
     scope = dict(host=host, workspace_write=workspace_write, read_only=require_isolation)
     issue = preview_issue(result, exact_paths, pipeline, **scope)
     if issue:
         context["correction"] = issue
+        context["previous_proposal"] = result.command
         messages[-1]["content"] = json.dumps({"current_message": question, **context}, ensure_ascii=False)
-        result = reply(client, messages, on_text=on_text, offer_tasks=offer_tasks)
+        result = reply(client, messages, model=model, on_text=on_text, offer_tasks=offer_tasks)
         if preview_issue(result, exact_paths, pipeline, **scope):
             explanation = ("生成的命令没有保留指定的文件名、导出路径或管道形式，请核对要求。"
                            if re.search(r"[\u3400-\u9fff]", question)
                            else "The preview lost a requested filename, export path or pipeline. Please check the request.")
             result = ChatReply(command=None, explanation=explanation, title=result.title)
+    if overwrite and result.command and (issue := overwrite.mismatch(result.command)):
+        result = ChatReply(command=None, explanation=issue, title=result.title)
+    if overwrite and result.task_request:
+        result.task_request = user_request
     if result.sandbox_output is not None:
         if host or not result.command:
             raise ValueError("Sandbox publication requires an isolated command.")
@@ -361,10 +385,12 @@ def ask(state, session, client, question, *, workspace=None, rag=True, hybrid=Fa
     return result, notes
 
 
-def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False, workspace_write=False):
-    key = os.getenv("DEEPSEEK_API_KEY")
-    if not key:
-        print("Set DEEPSEEK_API_KEY to start a chat.", file=sys.stderr)
+def chat(state, *, model=None, rag=True, hybrid=False, host=False, require_isolation=False, workspace_write=False):
+    model = select_model(model)
+    try:
+        key = model.require_key()
+    except ValueError as error:
+        print(error, file=sys.stderr)
         return 2
     if hybrid:
         semantic_index()
@@ -372,7 +398,7 @@ def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False, 
     pending_command = None
     print(f"Session {run.session} | /edit revises the preview | /run reviews it | /exit finishes.", flush=True)
     try:
-        with chat_client(key) as client:
+        with chat_client(key, model) as client:
             while True:
                 question = input("You> ").strip()
                 if question == "/exit":
@@ -380,7 +406,7 @@ def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False, 
                 if not question:
                     continue
                 if question == "/model":
-                    print(f"Configured model: {DEEPSEEK_MODEL} (DeepSeek)", flush=True)
+                    print(f"Configured model: {model.name} ({model.service.label})", flush=True)
                     continue
                 if question == "/edit" or question.startswith("/edit "):
                     if pending_command is None:
@@ -399,7 +425,7 @@ def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False, 
                         print(f"Edit rejected. The previous preview is unchanged. {error}")
                         continue
                     pending_command = pending_command.model_copy(update={"command": command})
-                    print(f"Revised preview. Use /run to review.\n{format_command(command)}")
+                    print(f"Revised preview. Use /run to review.\n{display_command(command)}")
                     continue
                 if question == "/run":
                     if pending_command is None:
@@ -409,11 +435,12 @@ def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False, 
                     proposal, pending_command = pending_command, None
                     run_command(step, proposal.command, confirm, print, write, host=host,
                                 require_isolation=require_isolation, target_scope=proposal.target_scope,
-                                export_name=proposal.sandbox_output, workspace_write=workspace_write, editable=True)
+                                export_name=proposal.sandbox_output, workspace_write=workspace_write, editable=True,
+                                offer_host=True)
                     continue
                 pending_command = None
                 try:
-                    result, notes = ask(state, run.session, client, question, workspace=run.workspace,
+                    result, notes = ask(state, run.session, client, question, model=model, workspace=run.workspace,
                                         rag=rag, hybrid=hybrid, host=host, require_isolation=require_isolation,
                                         workspace_write=workspace_write)
                 except ValueError:
@@ -421,7 +448,7 @@ def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False, 
                     continue
                 if result.command:
                     pending_command = result
-                    print(f"Command preview ({shell_name()}):\n{format_command(result.command)}\n")
+                    print(f"Command preview ({shell_name()}):\n{display_command(result.command)}\n")
                 print(result.explanation, flush=True)
                 for note in notes:
                     print(f"Retrieved: {note['title']} ({note['source']})")
@@ -429,7 +456,7 @@ def chat(state, *, rag=True, hybrid=False, host=False, require_isolation=False, 
         print()
     except (OpenAIError, ValueError) as error:
         run.transition("planning", "failed", "chat_failed", done=True)
-        print(f"Chat failed ({type(error).__name__}). Check the provider connection and API key.", file=sys.stderr)
+        print(provider_error("Chat", error), file=sys.stderr)
         return 1
     run.transition("planning", "completed", "chat_closed", done=True)
     return 0

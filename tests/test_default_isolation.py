@@ -95,11 +95,32 @@ class DefaultIsolationTests(unittest.TestCase):
             self.assertEqual(launch.call_args.args[0].policy, "host")
             prepare.assert_called_once()
 
+    def test_one_time_host_review_for_planned_host_target_keeps_explicit_isolation(self):
+        import sys
+
+        plan = TaskPlan(operation="command", argv=[sys.executable, "--version"], target_scope="host")
+        for sandbox in (None, Mock()):
+            with self.subTest(isolated=sandbox is not None), patch("shell_agent.planner.plan_task", return_value=plan), \
+                    patch("shell_agent.tasks.execute") as launch:
+                confirm = Mock(side_effect=[True, False])
+                run = self.state.start(self.folder)
+                code = natural_task(run, "Check the installed Python version", None, confirm, Mock(), Mock(),
+                                    offer_host=True, sandbox=sandbox)
+                self.assertNotEqual(code, 0)
+                if sandbox is None:
+                    self.assertEqual(confirm.call_count, 2)
+                    self.assertTrue(confirm.call_args_list[0].kwargs["host_request"])
+                    self.assertIn("Run once?", confirm.call_args_list[1].args[0])
+                else:
+                    confirm.assert_not_called()
+                launch.assert_not_called()
+
     def test_explicit_denial_does_not_try_sandbox(self):
         with patch("shell_agent.tasks.sandbox_backend") as backend, \
              patch("shell_agent.tasks.execute") as launch:
             confirm = Mock()
-            code = run_command(self.state.start(self.folder), ["git", "clean", "-fd"], confirm, Mock(), Mock())
+            code = run_command(self.state.start(self.folder), ["git", "clean", "-fd"], confirm, Mock(), Mock(),
+                               offer_host=True, target_scope="host")
             self.assertEqual(code, 2)
             confirm.assert_not_called()
             backend.assert_not_called()
@@ -114,7 +135,8 @@ class DefaultIsolationTests(unittest.TestCase):
             run = self.state.start(self.folder)
             code = run_command(run, ["example-tool"], confirm, output.append, Mock())
             self.assertEqual(code, 2)
-            self.assertEqual(output, ["Not installed in the guest."])
+            self.assertEqual(output[0], "Not installed in the guest.")
+            self.assertIn("--shell", output[1])
             self.assertEqual(self.state.history(run.session)[-1]["phase"], "unsupported")
             confirm.assert_not_called()
             launch.assert_not_called()

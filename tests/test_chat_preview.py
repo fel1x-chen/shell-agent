@@ -12,6 +12,16 @@ from shell_agent.state import State
 
 
 class ChatPreviewTests(unittest.TestCase):
+    def test_workspace_filenames_match_sentence_punctuation_without_partial_names(self):
+        from shell_agent.chat import mentioned_workspace_files
+        with TemporaryDirectory() as folder:
+            workspace = Path(folder)
+            for name in ("42.json", "项目 42.json", "v[8].md", "raw.txt"):
+                (workspace / name).touch()
+            self.assertEqual(mentioned_workspace_files("Read 项目 42.json. Then print v[8].md.", workspace),
+                             ["项目 42.json", "v[8].md"])
+            self.assertEqual(mentioned_workspace_files("Read raw.txt.bak", workspace), [])
+
     def test_requested_pipeline_gets_only_one_correction(self):
         from shell_agent.chat import ChatReply, preview_issue, requests_pipeline
 

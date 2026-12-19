@@ -75,7 +75,8 @@ class LinuxSandbox:
             raise IsolationUnavailable(f"Bubblewrap capability check failed. {reason}")
         return sandbox
 
-    def resolve(self, name):
+    @staticmethod
+    def resolve(name):
         requested = Path(name)
         candidates = (requested,) if requested.is_absolute() else (
             Path("/usr/bin") / requested, Path("/usr/local/bin") / requested,
