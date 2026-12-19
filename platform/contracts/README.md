@@ -36,6 +36,8 @@ The API assigns a snapshot, policy, runner and revision before preparation. The 
 
 Record launch intent with the claim. A lost response or a missing report leaves an unresolved attempt. Reconcile it as `outcome_unknown` without replay. A stale claim or a second claimant gets 409 and no launch permission.
 
+Preparation requires the resolved executable to match the requested path. The demo permits `/usr/bin/awk` to resolve to `/usr/bin/mawk`. Use the resolved path for other system aliases. If the target is unregistered or the encoded review request exceeds 64 KiB, the worker reports `preparation_failed` and moves on to the next job. Submit a new revision to correct the command.
+
 Report process outcome (`exited`, `timed_out`, `cancelled` or `launch_failed`) separately from verification (`passed`, `failed` or `unmeasured`). A zero exit alone earns **Executed**. For the fixture, **Verified** requires exit zero and complete stdout equal to the expected decimal count plus a newline. A mismatch fails verification.
 
 ## Reproduce P0

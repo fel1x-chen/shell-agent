@@ -4,6 +4,7 @@ from base64 import b64decode, b64encode
 from contextlib import ExitStack
 from hashlib import sha256
 from http.client import HTTPException
+import json
 import os
 from pathlib import Path
 import sys
@@ -59,18 +60,30 @@ def run_claim(token, job, path, snapshot):
     return send(token, path + "/report", {**binding, "attempt_id": attempt, **result})
 
 
+def prepare(token, job, path, snapshot):
+    failure = {"revision": job["revision"], "error": "preparation_failed"}
+    try:
+        raw = engine.prepare(job, snapshot)
+    except (ValueError, OSError):
+        return send(token, path, failure)
+    payload = {"revision": job["revision"], "review_base64": b64encode(raw).decode("ascii"),
+               "review_sha256": sha256(raw).hexdigest()}
+    if len(json.dumps(payload)) > 64 << 10:
+        return send(token, path, failure)
+    try:
+        return send(token, path, payload)
+    except APIError as error:
+        if error.status != 409:
+            raise
+        # A resolved alias may conflict with the registration. Only a still
+        # preparing job at this same revision can accept the failure.
+        return send(token, path, failure)
+
+
 def process(token, job, snapshot):
     path = f"/runner/runs/{job['run_id']}"
     if job["action"] == "prepare":
-        payload = {"revision": job["revision"]}
-        try:
-            raw = engine.prepare(job, snapshot)
-        except (ValueError, OSError):
-            payload["error"] = "preparation_failed"
-        else:
-            payload["review_base64"] = b64encode(raw).decode("ascii")
-            payload["review_sha256"] = sha256(raw).hexdigest()
-        return send(token, path + "/prepare", payload)
+        return prepare(token, job, path + "/prepare", snapshot)
     if job["action"] == "claim":
         return run_claim(token, job, path, snapshot)
     raise ValueError("Expected preparation or claim")

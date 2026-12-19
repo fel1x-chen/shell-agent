@@ -72,6 +72,30 @@ class LiveRunner(TeamAPI):
         events = self.call("auditor", self.path + "/events")["events"]
         self.assertNotIn("launch_intent", [event["event"] for event in events])
 
+    def test_unreviewable_preparations_do_not_block_the_next_job(self):
+        def submit(argv):
+            item = self.call("alice", SUBMIT, {"workspace_id": "count", "argv": argv},
+                             key=uuid4().hex, status=201)
+            return item["run_id"]
+
+        # The fixture registers awk -> mawk, not general interpreter aliases.
+        alias = next(name for name in ("/usr/bin/python3", "/usr/bin/sh") if Path(name).is_symlink())
+        pending = [submit([alias, "--version"]), submit(["/usr/bin/printf", "a" * 50000]),
+                   submit(TASK["argv"])]
+        jobs = self.worker.jobs
+
+        def test_queue(token, run_id=None):
+            return [job for job in jobs(token, run_id) if job["run_id"] in pending]
+
+        for rid, expected in zip(pending, ("preparation_failed", "preparation_failed", "pending_review")):
+            with patch.object(self.worker, "jobs", test_queue):
+                self.worker.poll(self.token, self.snapshot, action="prepare")
+            path = "/runs/" + rid
+            self.assertEqual(self.call("alice", path)["state"], expected)
+            self.assertEqual(self.worker.jobs(self.token, rid), [])
+            events = self.call("auditor", path + "/events")["events"]
+            self.assertNotIn("launch_intent", [e["event"] for e in events])
+
     def test_cancel_running_process(self):
         self.prepare(["/usr/bin/sleep", "20"])
         with ThreadPoolExecutor(max_workers=1) as pool:
