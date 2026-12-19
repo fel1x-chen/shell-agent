@@ -42,6 +42,8 @@ A failed task command can receive [one proposed correction](docs/usage.md#correc
 
 ## Release status
 
-Workspace change review, command editing and error correction are available from source. The December 12 bundles predate these changes. All 33 valid fixed proposals reached review and all 16 negative controls passed on that candidate. The two desktop holdouts each scored **0/12** on first submission in default mode. [Generation baseline](docs/command-preview-baseline.md) · [Release results and raw records](docs/release-dec12.md)
+In the [December 19 command evaluation](docs/command-evaluation.md), DeepSeek's first proposal matched 30/32 requests on Windows and 28/32 on Linux. With the selected permissions, 18/32 Windows requests and 28/32 Linux requests produced a correct first command that reached review. Each platform passed 20/20 separate fixed execution checks.
+
+The [December 12 bundles and broader desktop trials](docs/release-dec12.md) predate workspace change review, command editing and error correction. Both desktop holdouts scored **0/12** on first submission in default mode.
 
 To try the desktop bundle, extract the entire archive and launch `ShellAgent` from its folder. The Windows candidate is unsigned. Enforced Smart App Control blocked it on a clean Windows 11 guest. [Installation and platform requirements](docs/usage.md#desktop) · [Five-minute acceptance walkthrough](docs/usage.md#five-minute-desktop-acceptance)

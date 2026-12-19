@@ -1,0 +1,29 @@
+test_stale_and_invalid_reviews_never_launch (test_audit.AuditTests.test_stale_and_invalid_reviews_never_launch) ... ok
+test_replaced_host_workspace_blocks_launch (test_audit.AuditTests.test_replaced_host_workspace_blocks_launch) ... ok
+test_changed_export_target_or_workspace_is_not_used (test_audit.AuditTests.test_changed_export_target_or_workspace_is_not_used) ... ok
+test_unavailable_isolation_starts_no_child_or_connection (test_audit.AuditTests.test_unavailable_isolation_starts_no_child_or_connection) ... ok
+test_credentials_stay_out_of_pending_and_decided_records (test_audit.AuditTests.test_credentials_stay_out_of_pending_and_decided_records) ... ok
+test_identical_commands_in_two_sessions_require_their_own_approval (test_state.StateTests.test_identical_commands_in_two_sessions_require_their_own_approval) ... ok
+test_edit_then_revert_still_needs_fresh_approval (test_state.StateTests.test_edit_then_revert_still_needs_fresh_approval) ... ok
+test_changed_launch_fields_do_not_consume_approval (test_state.StateTests.test_changed_launch_fields_do_not_consume_approval) ... ok
+test_reviewed_process_receives_exact_arguments_cwd_and_closed_stdin (test_state.StateTests.test_reviewed_process_receives_exact_arguments_cwd_and_closed_stdin) ... ok
+test_chat_reference_is_data_and_cannot_run_a_command (test_chat_preview.ChatPreviewTests.test_chat_reference_is_data_and_cannot_run_a_command) ... ok
+test_help_cannot_replace_program_or_grant_approval (test_tool_help.ToolHelpTests.test_help_cannot_replace_program_or_grant_approval) ... ok
+test_reference_cannot_select_an_unrequested_tool (test_tool_help.ToolHelpTests.test_reference_cannot_select_an_unrequested_tool) ... ok
+test_inclusive_window_and_local_archive (test_log_archive.LogArchiveTests.test_inclusive_window_and_local_archive) ... ok
+test_failed_output_is_untrusted_and_cannot_satisfy_success (test_recovery.RecoveryTests.test_failed_output_is_untrusted_and_cannot_satisfy_success) ... ok
+test_replaced_workspace_stops_correction_before_second_review (test_recovery.RecoveryTests.test_replaced_workspace_stops_correction_before_second_review) ... ok
+test_zero_exit_can_verify_empty_status_but_not_empty_version (test_planner.PlannerTests.test_zero_exit_can_verify_empty_status_but_not_empty_version) ... ok
+test_content_without_a_declared_comparison_is_not_marked_complete (test_output_files.OutputFileTests.test_content_without_a_declared_comparison_is_not_marked_complete) ... ok
+test_removed_first_file_prevents_success (test_multi_artifact_task.MultiArtifactTaskTests.test_removed_first_file_prevents_success) ... ok
+test_changed_bytes_in_an_existing_report_fail_final_verification (test_multi_artifact_task.MultiArtifactTaskTests.test_changed_bytes_in_an_existing_report_fail_final_verification) ... ok
+test_recheck_conflicts_before_any_publication (test_workspace_changes.WorkspaceChangeTests.test_recheck_conflicts_before_any_publication) ... ok
+test_zero_exit_with_invalid_private_result_never_offers_publication (test_workspace_changes.WorkspaceChangeTests.test_zero_exit_with_invalid_private_result_never_offers_publication) ... ok
+test_real_private_workspace_isolation (test_workspace_changes.WorkspaceChangeTests.test_real_private_workspace_isolation) ... ok
+test_cli_applies_only_the_approved_private_tree (test_workspace_changes.WorkspaceChangeTests.test_cli_applies_only_the_approved_private_tree) ... ok
+test_isolated_process_can_read_project_and_write_scratch (test_sandbox.SandboxTests.test_isolated_process_can_read_project_and_write_scratch) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 6.203s
+
+OK

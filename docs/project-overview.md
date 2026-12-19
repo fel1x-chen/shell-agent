@@ -58,7 +58,7 @@ Treat model responses, retrieved documents, filenames, logs, and process output 
 
 ## Evaluation and release
 
-Score the first proposal against the user's command intent and arguments. Then test policy decisions using known-correct proposals, compare approved and launched specifications and check observable effects in disposable workspaces. Measure recovery separately. Keep the [open-ended desktop trials](release-holdout-dec12-d.md) as exploratory evidence. Their scores describe broader tasks and cannot establish command accuracy.
+The [command evaluation](command-evaluation.md) scores first proposals, replays reviews without approving model output, checks fixed commands against observed launches and verifies recovery in disposable workspaces. Keep the [open-ended desktop trials](release-holdout-dec12-d.md) as exploratory evidence. Their scores describe broader tasks and cannot establish command accuracy.
 
 The CLI and PySide6 desktop app use DeepSeek Flash by default. Natural-language generation requires a DeepSeek key. Test ordinary-user installation separately from trusted Windows distribution. [Candidate results](release-dec12.md)
 

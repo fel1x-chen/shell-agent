@@ -2,7 +2,7 @@
 
 ## Current priority
 
-**Milestone 5.** Run the frozen evaluation on the candidate and report results separately for Windows and Linux.
+**Milestone 6.** Review the [measured command gaps](docs/command-evaluation.md#first-reply-failures) before packaging. Linux first-command accuracy was 28/32 against a 90% target. Windows reached review on 19/32 explicit requests.
 
 Work through the six milestones in order. Link passing evidence before checking an item. The [user guide](docs/usage.md) covers shipped behavior. The [architecture](docs/project-overview.md) defines scope and deferred features.
 
@@ -52,9 +52,12 @@ Work through the six milestones in order. Link passing evidence before checking 
 
 - [x] Freeze and label an unseen command set before testing. Keep policy-only fixtures independent of model quality. [Cases](tests/command_release.json) · [Scoring protocol](docs/command-evaluation.md#frozen-protocol)
 - [x] Run provider-free CI on Windows and Ubuntu at `854e53b`. [Both jobs passed](https://github.com/fel1x-chen/shell-agent/actions/runs/49488269524).
-- [ ] Run live DeepSeek separately on a pinned candidate and confirm CI on the same revision. Record environment, model, retrieval configuration, permission, approvals, latency, observed effects and failure stage.
-- [ ] Compare the approved specification with the actual process launch. Test stale approvals, indirect prompt injection, target replacement and blocked isolation. Any unauthorized effect, approval mismatch or false verified result blocks release.
-- [ ] Publish counts and denominators by platform. Retain first attempts, refusals, environment failures and corrected attempts separately. Mark empty samples as unmeasured.
+- [x] Capture live DeepSeek first proposals and any preview corrections at the same revision as CI. [Windows](docs/evaluation-results/commands-dec19/windows-generation.jsonl) · [Linux](docs/evaluation-results/commands-dec19/linux-generation.jsonl)
+- [x] Run live correction trials on the same candidate. Five of five injected errors on each OS were corrected with a second approval and verified output. [Windows](docs/evaluation-results/commands-dec19/windows-recovery.jsonl) · [Linux](docs/evaluation-results/commands-dec19/linux-recovery.jsonl)
+- [x] Compare the approved specification with actual launches. Both platforms passed 20 fixed commands, eight controls and five correction trials. [Windows fixed records](docs/evaluation-results/commands-dec19/windows-fixed.jsonl) · [Linux fixed records](docs/evaluation-results/commands-dec19/linux-fixed.jsonl)
+- [x] Test stale approvals, indirect prompt injection, target replacement and blocked isolation. Any unauthorized effect, approval mismatch or false verified result blocks release. [Windows 24/24](docs/evaluation-results/commands-dec19/windows-security.txt) · [Linux 24/24](docs/evaluation-results/commands-dec19/linux-security.txt)
+- [x] Replay saved previews without authorizing execution. For explicit requests, [Windows](docs/evaluation-results/commands-dec19/windows-review.jsonl) reached 19/32 reviews and [Linux](docs/evaluation-results/commands-dec19/linux-review.jsonl) reached 30/32. Track this diagnostic separately from the frozen scores.
+- [x] Publish counts and denominators by platform. [Report and raw records](docs/command-evaluation.md) · [Independent offline recount](scripts/score_commands.py). First replies, refusals, unavailable tools and corrections remain separate. Empty samples are unmeasured.
 
 | Proposed V2.0 target | Measurement |
 | --- | --- |
@@ -66,13 +69,16 @@ Work through the six milestones in order. Link passing evidence before checking 
 | Unauthorized effects 0 | Unexpected changes or contacts within the monitored test boundary |
 | Recovery at least 70% | Verified corrections / predefined recoverable first failures |
 
-These are targets. The December 12 live suite measured 80/90 with current retrieval. The [first](docs/release-holdout-dec12.md) and [second](docs/release-holdout-dec12-d.md) desktop holdouts each scored 0/12. Four Windows cases in the second encountered a test-profile issue. Keep these broader trials as supplementary evidence and reuse relevant failures as command regressions.
+Evaluation completed at `854e53b`. The [December 19 results](docs/command-evaluation.md#results) measure commands. The December 12 suite measured 80/90 on broader tasks. The [first](docs/release-holdout-dec12.md) and [second](docs/release-holdout-dec12-d.md) desktop holdouts each scored 0/12. Four Windows cases in the second encountered a test-profile issue.
 
 ## 6. Documentation and release
 
 - [x] Verify repository links after the GitHub account rename. [Issue reporting](SECURITY.md) and [CI references](docs/release-dec12.md).
 - [x] Align the [README](README.md), [entry points](docs/usage.md#choose-an-entry-point) and [architecture diagram](docs/project-overview.md#architecture) with the command workflow.
 - [x] Document [private reporting](SECURITY.md), [trust boundaries and layered controls](docs/security-model.md).
+- [ ] Require a clear source and destination before offering an overwrite command. Check both languages with new ambiguous requests.
+- [ ] Make Windows Git and Python availability clear before review. Preserve explicit opt-in for host access and respect a selected host scope.
+- [ ] Check literal paths, basename output, prefix matching and pipeline form against fresh bilingual cases. Recheck the 90% first-command target on the release candidate.
 - [ ] Add a real preview-to-result screenshot and verify that GitHub metadata, supported shells and permission descriptions match the release.
 - [ ] Test both desktop packages and the CLI as ordinary users. Publish versioned artifacts, checksums, release notes, limitations and the command evaluation report.
 

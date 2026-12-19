@@ -2,7 +2,9 @@
 
 ## 2026-12-19
 
-- Froze the milestone 5 [cases](tests/command_release.json) and [rubric](docs/command-evaluation.md) for candidate 854e53b before testing. Per OS, use 36 bilingual prompts, 20 fixed commands, eight controls and five recovery cases. Confirmed both CI jobs. Docker's default container blocked nested namespaces. A disposable offline container with read-only mounts and no capabilities passed the Bubblewrap preflight.
+- Milestone 5 measured `854e53b` after the fixture freeze at `fc3b167`. [Report](docs/command-evaluation.md) · [Raw evidence](docs/evaluation-results/commands-dec19) · [Offline recount](scripts/score_commands.py). Updated `README.md`, `docs/project-overview.md` and `CHECKLIST.md`. First commands scored 30/32 on Windows and 28/32 on Linux. Both guessed filenames on an ambiguous overwrite. Keep those misses for release review.
+- `scripts/evaluate_commands.py` rechecked package and fixture hashes, recorded live replies, then declined all replayed offers. Windows blocked 12 Git or Python previews before review. Linux dropped two filters after correction. Correct first commands reaching review scored 18/32 and 28/32 respectively.
+- `scripts/command_trials.py` compared approvals with host launches and guest argv. Each OS passed 20 fixed commands, eight controls, five live corrections and 24 security regressions. Docker required nested namespaces in a disposable offline container. Windows Git paths needed case-insensitive redaction.
 
 ## 2026-12-15
 
