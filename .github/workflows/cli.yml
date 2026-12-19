@@ -31,6 +31,11 @@ jobs:
       - run: shell-agent --version
       - run: shell-agent --help
       - run: shell-agent chat --help
+      - name: Check shared command reviews in Go and Python
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        run: |
+          go -C platform/api test ./...
+          python -m unittest discover -s platform/runner -p test_review.py
       - name: Recount published command evaluations
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
         run: |

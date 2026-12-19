@@ -4,7 +4,7 @@
 
 **V2.0** · Resolve the repeated CSV request below, then complete the [desktop walkthrough](docs/usage.md#five-minute-desktop-acceptance) and [remaining acceptance checks](#previous-candidate-and-outstanding-acceptance).
 
-**Future platform** · Start with the [P0 contracts and isolation checks](#platform-roadmap). [Architecture, timeline and evaluation](docs/platform-roadmap.md)
+**Team platform** · P0 passed locally. Next is [P1 team review without execution](#p1--team-review-without-execution). [Architecture, timeline and evaluation](docs/platform-roadmap.md)
 
 ### Desktop feedback since the [release candidate](docs/release-rc1.md)
 
@@ -136,9 +136,9 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 
 ### P0 · Define the boundary
 
-- [ ] Freeze a bilingual log-count task, equivalent direct command, expected counts, scope and negative cases. Include an instruction-like log entry and zero matches.
-- [ ] Define the API and runner contracts. Test identical review bytes across Go and Python with spaces, Unicode, empty arguments and a changed revision.
-- [ ] On the target Linux VM, prove that a real process can read only the intended project data, cannot write the source or use the network, and cannot start when isolation is unavailable.
+- [x] Freeze a bilingual log-count task, equivalent direct command, expected counts, scope and negative cases. [Fixture](platform/contracts/log-count.json) · [Linux checks](platform/runner/probe.py)
+- [x] Define [API and runner messages](platform/contracts/README.md). Test identical review bytes in [Go](platform/api/internal/review/review_test.go) and [Python](platform/runner/test_review.py) with spaces, Unicode, empty arguments and a changed revision. [Shared fixtures](platform/contracts/review.json)
+- [x] On a Linux VM, verify project access, blocked source writes and network access, and refusal to launch without isolation. [Probe](platform/runner/probe.py) · [Local result](platform/contracts/README.md#reproduce-p0)
 
 ### P1 · Team review without execution
 

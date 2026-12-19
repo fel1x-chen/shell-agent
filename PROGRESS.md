@@ -2,7 +2,8 @@
 
 ## 2026-12-20
 
-- Checked the `docs/platform-roadmap.md` example with Git for Windows awk on standard input. Matching, nonmatching and empty samples returned 3, 0 and 0. The Linux runner test remains open.
+- [P0 contracts](platform/contracts/README.md) and `.github/workflows/cli.yml` pair `platform/api/internal/review/` with `platform/runner/review.py`. Go 1.27.5 and Python 3.11/3.13 agreed on six reviews and rejected 20 malformed documents and five reused digests. The API is specified only.
+- `platform/runner/probe.py` ran `platform/contracts/log-count.json` as an ordinary user in disposable Debian 12 under WSL2. The host container lacked nested isolation. On WSL2, awk resolved to mawk and returned 3, 0 and 0. [Read, write, network and missing-launcher checks](platform/contracts/README.md#reproduce-p0) passed.
 
 - `docs/platform-roadmap.md` proposes team approval and a dedicated Linux runner. `CHECKLIST.md` separates P0–P5 from V2 acceptance. `README.md` and `docs/project-overview.md` link the proposal. The local PID-based recovery and planner OS detection require explicit runner identity and launch claims before remote use. No service was deployed.
 

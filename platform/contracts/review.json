@@ -1,0 +1,149 @@
+{
+  "valid": [
+    {
+      "name": "direct",
+      "review": "{\"version\":1,\"project_id\":\"support\",\"run_id\":\"run-1\",\"revision\":1,\"runner_id\":\"linux-01\",\"snapshot_id\":\"logs-17\",\"executable\":\"/usr/bin/awk\",\"executable_sha256\":\"7be751f38af17cde06bec8a8bf0cb8676f0dbe160ba36c80998dc27cb254e5ea\",\"args\":[\"$1 == \\\"ERROR\\\" {n++} END {print n+0}\",\"app.log\"],\"script\":null,\"cwd\":\"/workspace\",\"access\":\"read-only\",\"network\":\"none\",\"timeout_seconds\":10,\"policy_version\":\"p0\"}",
+      "review_sha256": "29f0eed2bcd01d37073da3fc1e69e1e4d80a9601d176273c4dfb70994ae8b761",
+      "argv": [
+        "/usr/bin/awk",
+        "$1 == \"ERROR\" {n++} END {print n+0}",
+        "app.log"
+      ]
+    },
+    {
+      "name": "edited",
+      "review": "{\"version\":1,\"project_id\":\"support\",\"run_id\":\"run-1\",\"revision\":2,\"runner_id\":\"linux-01\",\"snapshot_id\":\"logs-17\",\"executable\":\"/usr/bin/awk\",\"executable_sha256\":\"7be751f38af17cde06bec8a8bf0cb8676f0dbe160ba36c80998dc27cb254e5ea\",\"args\":[\"$1 == \\\"ERROR\\\" {n++} END {print n+0}\",\"other.log\"],\"script\":null,\"cwd\":\"/workspace\",\"access\":\"read-only\",\"network\":\"none\",\"timeout_seconds\":10,\"policy_version\":\"p0\"}",
+      "review_sha256": "5cd2b0b7b77c35ddc4f1cec6edbcfaa69292e7ae9c356a6f5ca10a12a90586b3",
+      "argv": [
+        "/usr/bin/awk",
+        "$1 == \"ERROR\" {n++} END {print n+0}",
+        "other.log"
+      ]
+    },
+    {
+      "name": "restored",
+      "review": "{\"version\":1,\"project_id\":\"support\",\"run_id\":\"run-1\",\"revision\":3,\"runner_id\":\"linux-01\",\"snapshot_id\":\"logs-17\",\"executable\":\"/usr/bin/awk\",\"executable_sha256\":\"7be751f38af17cde06bec8a8bf0cb8676f0dbe160ba36c80998dc27cb254e5ea\",\"args\":[\"$1 == \\\"ERROR\\\" {n++} END {print n+0}\",\"app.log\"],\"script\":null,\"cwd\":\"/workspace\",\"access\":\"read-only\",\"network\":\"none\",\"timeout_seconds\":10,\"policy_version\":\"p0\"}",
+      "review_sha256": "8a015120c83fcaeb8bfbb3a5daf7fc33cf7efcaef6269a916d07812439e9d9fb",
+      "argv": [
+        "/usr/bin/awk",
+        "$1 == \"ERROR\" {n++} END {print n+0}",
+        "app.log"
+      ]
+    },
+    {
+      "name": "changed-snapshot",
+      "review": "{\"version\":1,\"project_id\":\"support\",\"run_id\":\"run-1\",\"revision\":1,\"runner_id\":\"linux-01\",\"snapshot_id\":\"logs-18\",\"executable\":\"/usr/bin/awk\",\"executable_sha256\":\"7be751f38af17cde06bec8a8bf0cb8676f0dbe160ba36c80998dc27cb254e5ea\",\"args\":[\"$1 == \\\"ERROR\\\" {n++} END {print n+0}\",\"app.log\"],\"script\":null,\"cwd\":\"/workspace\",\"access\":\"read-only\",\"network\":\"none\",\"timeout_seconds\":10,\"policy_version\":\"p0\"}",
+      "review_sha256": "5d2c00bdfd42d69e851a76185ca82c482e33352cebbba8a20451e70c5fb4bcf2",
+      "argv": [
+        "/usr/bin/awk",
+        "$1 == \"ERROR\" {n++} END {print n+0}",
+        "app.log"
+      ]
+    },
+    {
+      "name": "literal-args",
+      "review": "{\"version\":1,\"project_id\":\"support\",\"run_id\":\"run-2\",\"revision\":1,\"runner_id\":\"linux-01\",\"snapshot_id\":\"logs-17\",\"executable\":\"/usr/bin/printf\",\"executable_sha256\":\"9a656c685dc5c4512fdfdee6e88ad18e283c539a46bc10509fce28b149f710e1\",\"args\":[\"%s\\\\n\",\"\",\" two words \",\"日志 \\\"A\\\" \\u0026 \\u003cB\\u003e\",\"\\u2028\\u2029\"],\"script\":null,\"cwd\":\"/workspace\",\"access\":\"read-only\",\"network\":\"none\",\"timeout_seconds\":10,\"policy_version\":\"p0\"}",
+      "review_sha256": "4217d6b979f135012a59ba35d669c70c9e73c3ebe51dfa1b925fb56a0b7185c9",
+      "argv": [
+        "/usr/bin/printf",
+        "%s\\n",
+        "",
+        " two words ",
+        "日志 \"A\" & <B>",
+        "\u2028\u2029"
+      ]
+    },
+    {
+      "name": "bash",
+      "review": "{\"version\":1,\"project_id\":\"support\",\"run_id\":\"run-3\",\"revision\":1,\"runner_id\":\"linux-01\",\"snapshot_id\":\"logs-17\",\"executable\":\"/usr/bin/bash\",\"executable_sha256\":\"628e832c0555d6e0ee87a5d059ca514df7f7ad309af415808f46297204d344b7\",\"args\":[\"-c\"],\"script\":\"printf '%s\\\\n' \\\"日志 \\u0026 \\u003creport\\u003e\\\"\\n\",\"cwd\":\"/workspace\",\"access\":\"read-only\",\"network\":\"none\",\"timeout_seconds\":10,\"policy_version\":\"p0\"}",
+      "review_sha256": "d048a47711418710c29a61f8bfae3b701371ead27722cacf72ef6787b410ca0f",
+      "argv": [
+        "/usr/bin/bash",
+        "-c",
+        "printf '%s\\n' \"日志 & <report>\"\n"
+      ]
+    }
+  ],
+  "reject": [
+    [
+      "\"version\":1",
+      "\"version\":2"
+    ],
+    [
+      "\"version\":1",
+      "\"version\":true"
+    ],
+    [
+      "\"version\":1",
+      "\"version\":1,\"version\":1"
+    ],
+    [
+      "\"version\":1",
+      "\"version\":1,\"unexpected\":0"
+    ],
+    [
+      "\"version\":1",
+      "\"version\": 1"
+    ],
+    [
+      "\"revision\":1",
+      "\"revision\":0"
+    ],
+    [
+      "\"revision\":1",
+      "\"revision\":2147483648"
+    ],
+    [
+      "\"timeout_seconds\":10",
+      "\"timeout_seconds\":0"
+    ],
+    [
+      "\"support\"",
+      "\"\""
+    ],
+    [
+      "\"app.log\"",
+      "null"
+    ],
+    [
+      "\"app.log\"",
+      "\"app\\u0000.log\""
+    ],
+    [
+      "\"app.log\"",
+      "\"\\ud800\""
+    ],
+    [
+      "\"script\":null,",
+      ""
+    ],
+    [
+      "\"script\":null",
+      "\"script\":\"pwd\""
+    ],
+    [
+      "\"/usr/bin/awk\"",
+      "\"awk\""
+    ],
+    [
+      "\"/usr/bin/awk\"",
+      "\"/usr/../bin/awk\""
+    ],
+    [
+      "\"executable_sha256\":\"",
+      "\"executable_sha256\":\"x"
+    ],
+    [
+      "\"/workspace\"",
+      "\"/tmp\""
+    ],
+    [
+      "\"read-only\"",
+      "\"host\""
+    ],
+    [
+      "\"none\"",
+      "\"allowed\""
+    ]
+  ]
+}

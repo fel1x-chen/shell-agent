@@ -2,6 +2,8 @@
 
 **Proposed team edition.** [V2](project-overview.md) remains a standalone Windows and Linux shell assistant. The platform would let a small engineering or security team request a command against a shared dataset, obtain independent review and inspect evidence of the result. The [checklist](../CHECKLIST.md#platform-roadmap) tracks implementation.
 
+P0 now has a [team API and runner contract](../platform/contracts/README.md), [shared review examples](../platform/contracts/review.md) and a [Linux process probe](../platform/runner/probe.py). The network services remain planned.
+
 ## First demonstration
 
 An analyst needs a count from a shared log snapshot without receiving a shell account on the server. They ask in Chinese or English how many records in `app.log` start with the field `ERROR`. A reviewer sees the exact Linux command, dataset revision, working directory, effective read access, network policy and time limit. After one approval, the analyst gets the count. An auditor can reconstruct who requested, approved and ran that revision.
