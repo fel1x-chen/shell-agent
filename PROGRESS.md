@@ -2,6 +2,8 @@
 
 ## 2026-12-19
 
+- [Hosted timing](https://github.com/fel1x-chen/shell-agent/actions/runs/50505776990) showed 0.3–2.4 seconds for standalone PowerShell, yet the same 14 Host cases exceeded 10 seconds. Replaced the ineffective warm-up in `.github/workflows/cli.yml` with a temporary comparison using synthetic input, reporting only timing and status.
+
 - At `a702dea`, the full local Windows suite passed 234 checks with two Linux skips, including native isolation. The [hosted runner](https://github.com/fel1x-chen/shell-agent/actions/runs/50504774784) still timed out on 14 cmdlet checks. `.github/workflows/cli.yml` measures first and repeat Windows PowerShell module discovery before running the unmodified checks.
 
 - A fresh Windows build from `a702dea` with `scripts/build_desktop.py` passed installation, a Git launch outside the checkout, archive integrity and desktop startup. Optional NumPy in the development environment inflated the archive to 62.9 MB. The clean build is 49.2 MB.
