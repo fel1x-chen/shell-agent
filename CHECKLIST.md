@@ -4,7 +4,7 @@
 
 **V2.0** · Complete the [desktop walkthrough](docs/usage.md#five-minute-desktop-acceptance) and [remaining owner checks](#previous-candidate-and-outstanding-acceptance).
 
-**Team platform** · P0–P4 passed locally with a simulated model. Next is [P5 pilot acceptance](#p5--pilot-acceptance). [Architecture, timeline and evaluation](docs/platform-roadmap.md)
+**Team platform** · The [local pilot](deploy/README.md) runs on synthetic data. [Evaluation](docs/team-pilot.md) · [P5 acceptance](#p5--pilot-acceptance) · [Architecture](docs/platform-roadmap.md)
 
 ### Desktop feedback since the [release candidate](docs/release-rc1.md)
 
@@ -129,7 +129,7 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 
 ## Platform roadmap
 
-[Secure AI Agent Platform](docs/platform-roadmap.md) is a proposed team edition. These tasks are independent of the V2 release checks above. Check each item only after linking evidence.
+[Secure AI Agent Platform](docs/platform-roadmap.md) is a local team pilot. These tasks are independent of the V2 release checks above. Check each item only after linking evidence.
 
 - [x] Document the architecture, delivery sequence and acceptance criteria. Check the [example command](docs/platform-roadmap.md#first-demonstration) on matching, nonmatching and empty input. [Local check](PROGRESS.md#2026-12-20)
 
@@ -176,4 +176,4 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 - [x] Configure [CI](.github/workflows/team.yml) for unit, service integration and cross-language tests. Run the commands locally and [test isolation separately on Linux](platform/tests/test_live_runner.py).
 - [ ] Verify the hosted team workflow on GitHub Actions after an authorized push.
 - [x] Freeze [bilingual requests and expected actions](platform/bench/prompts.json) independently of planner development.
-- [ ] Publish query plans, API load results, model accuracy, approval integrity and failure drills with the exact commit and environment. Block the pilot on unauthorized access, duplicate launch or false verification.
+- [x] Publish [query plans, API load results, model accuracy, approval integrity and failure drills](docs/team-pilot.md) with the exact commit and environment. Block the pilot on unauthorized access, duplicate launch or false verification.

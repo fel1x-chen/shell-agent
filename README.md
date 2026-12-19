@@ -56,4 +56,4 @@ shell-agent task --stepwise "Show the current Git branch"
 
 [Platform limits](docs/usage.md#command-sandbox) · [Architecture](docs/project-overview.md) · [Test results and open issues](CHECKLIST.md) · [Report a vulnerability privately](SECURITY.md)
 
-[Proposed team edition](docs/platform-roadmap.md) · Shared workspaces, independent approval and auditable shell execution.
+[Local team pilot](deploy/README.md) · [Design](docs/platform-roadmap.md) · [Measured results](docs/team-pilot.md) · Independent review and isolated execution on a Linux log snapshot.

@@ -22,7 +22,7 @@ export SHELL_TEAM_TOKENS="$PWD/deploy/.local"
 python platform/tests/test_team.py -v
 ```
 
-In PowerShell set `$env:SHELL_TEAM_TOKENS = "$PWD/deploy/.local"` before running the same test command. Seven tests passed locally on December 20, 2026 with MySQL 8.4. The suite checks JWT rejection, roles, retry conflicts, CLI review, revision changes, cancellation and simultaneous decisions. It uses unique request keys on each run.
+In PowerShell set `$env:SHELL_TEAM_TOKENS = "$PWD/deploy/.local"` before running the same test command. The suite checks JWT rejection, inbox access, roles, retry conflicts, CLI review, revision changes, cancellation and simultaneous decisions. It uses unique request keys on each run.
 
 Stop containers and keep data with `docker compose --env-file deploy/.local/database.env -f deploy/compose.yaml down`. Protect the database passwords as long as the volume exists.
 

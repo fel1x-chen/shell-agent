@@ -1,0 +1,2 @@
+bench/prompts.json text eol=lf
+contracts/log-count.json text eol=lf

@@ -2,7 +2,7 @@
 
 ## Product direction
 
-The [Secure AI Agent Platform roadmap](platform-roadmap.md) proposes team review and isolated execution on managed workspaces. This overview describes the standalone V2 product.
+The [local team pilot](../deploy/README.md) adds independent review and isolated execution on a registered Linux snapshot. This overview describes the standalone V2 product.
 
 Shell Agent helps people turn English or Chinese requests into commands for Windows PowerShell or Linux Bash, understand the proposed effects and control execution. The primary unit of review is one command. A user who already knows the command can skip generation entirely.
 

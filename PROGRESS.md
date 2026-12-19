@@ -2,6 +2,8 @@
 
 ## 2026-12-20
 
+P5 [pilot results](docs/team-pilot.md) include `platform/bench/` queries, raw load data, provider scores and failure drills. At `0bf8101` all 1,209,768 inbox and status reads passed in 15 minutes over 100,000 seeded reviews. Updated `README.md`, `docs/{platform-roadmap,project-overview}.md` and `deploy/README.md`. The final service rerun passed 21 cases with nine specialized checks run separately.
+
 P5 [deployment checks](platform/tests/test_deployment.py) confirmed private database, Redis, planner and metrics ports and read-only non-root API and planner containers. A fresh Debian 12 WSL2 worker passed two isolation probes, 16 runner checks, four live process cases and three planning flows. The new [CI job](.github/workflows/team.yml) is local-only until pushed. Its offline Python, Go, Redis and service tests passed locally.
 
 P5 `platform/planner/service.py` now assesses required effects before drafting commands. [Instruction-only retest](docs/evaluation-results/team-pilot/instruction-only.jsonl) still offered a file write. The [second retest](docs/evaluation-results/team-pilot/retest.jsonl) matched 12/12 on the same prompts. [Eight automatic approvals](docs/evaluation-results/team-pilot/retest-results.jsonl) matched their observed launches and all counts. These are development retests.

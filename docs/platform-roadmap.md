@@ -1,8 +1,8 @@
 # Shell Agent · Secure AI Agent Platform
 
-**Proposed team edition.** [V2](project-overview.md) remains a standalone Windows and Linux shell assistant. The platform would let a small engineering or security team request a command against a shared dataset, obtain independent review and inspect evidence of the result. The [checklist](../CHECKLIST.md#platform-roadmap) tracks implementation.
+**Local team pilot.** [V2](project-overview.md) remains a standalone Windows and Linux shell assistant. The team workflow lets an analyst request a command against a shared test dataset, obtain independent review and inspect the evidence. The [checklist](../CHECKLIST.md#platform-roadmap) tracks implementation.
 
-The [local team demo](../deploy/README.md) supports fixed-command review through the API and MySQL. See the [API and runner contract](../platform/contracts/README.md), [shared review examples](../platform/contracts/review.md) and [Linux process probe](../platform/runner/probe.py).
+Start with the [setup guide](../deploy/README.md) and [measured results](team-pilot.md). The pilot uses synthetic identities, a single Linux worker and a fixed input snapshot. See the [API and runner contract](../platform/contracts/README.md), [shared review examples](../platform/contracts/review.md) and [Linux process probe](../platform/runner/probe.py).
 
 ## First demonstration
 
@@ -11,7 +11,7 @@ An analyst needs a count from a shared log snapshot without receiving a shell ac
 | Example review | Value |
 | --- | --- |
 | Program and arguments | `/usr/bin/awk` with two arguments, `$1 == "ERROR" {n++} END {print n+0}` and `app.log` |
-| Target | Runner `linux-01`, project `support`, snapshot `logs-17`, directory `/workspace` |
+| Target | Runner `linux-01`, project `support`, workspace `count`, [pinned input digest](../platform/api/migrations/002_runner.sql), directory `/workspace` |
 | Limits | Read the snapshot, write only private temporary data, no network, ten seconds |
 | Evidence | Expected count 3 from the test fixture. Check the observed output independently of the model. |
 
@@ -33,23 +33,22 @@ flowchart LR
     Runner -->|prepare, claim, report| API
     Runner -->|one approved operation| Guest["Bubblewrap · read-only snapshot"]
     Metrics["Prometheus"] -->|scrape| API
-    Metrics -->|scrape| Planner
     Dashboard["Grafana"] --> Metrics
 ```
 
-The diagram shows the target deployment. Start with Gin, MySQL and a runner that polls an authenticated API. Add the planner, queue and operational tooling in separate increments.
+The base service pairs Gin with MySQL. The planner, queue, quotas and monitoring are optional Compose overlays. The API records aggregate planner responses. The Linux worker runs outside Compose.
 
 | Component | Responsibility and existing code |
 | --- | --- |
 | Go + Gin | Own project membership, API authorization, revisions, reviews, dispatch, cancellation and audit. Keep these in one Go service. |
-| Python + FastAPI | Reuse [providers](../src/shell_agent/providers.py), [retrieval](../src/shell_agent/retrieval.py) and [plan validation](../src/shell_agent/planner.py). Accept runner capabilities explicitly. Return a proposal or clarification. Keep provider keys here. |
-| Python runner | Reuse [policy and launch checks](../src/shell_agent/execution.py), [Linux isolation](../src/shell_agent/sandbox.py) and [result checks](../src/shell_agent/output_files.py). Prepare the resolved command before review. Recheck it at launch. |
+| Python + FastAPI | Reuse [providers](../src/shell_agent/providers.py) and [reference formatting](../src/shell_agent/retrieval.py). The [team planner](../platform/planner/service.py) accepts registered tool metadata and returns a command, a question or a scope limitation. |
+| Python runner | The [worker](../platform/runner/engine.py) uses [Linux isolation](../src/shell_agent/sandbox.py). It resolves the command before review, rechecks it at launch and compares complete stdout to the expected count. |
 | MySQL | Own shared state. Keep [SQLite](../src/shell_agent/state.py) for local sessions. Never import a desktop user's active session or approvals into a project. |
 | Docker Compose | Start the API, planner, database and optional infrastructure. Run the isolated worker as an unprivileged service on a dedicated Linux VM. Keep the [Docker daemon](https://docs.docker.com/engine/security/) and host credentials inaccessible to commands. |
 
-### Proposed repository layout
+### Repository layout
 
-Keep reusable Python code in `src/shell_agent/`. Add `platform/api/` for Go and migrations, `platform/planner/` and `platform/runner/` for thin Python entry points, `platform/contracts/` for API schemas and cross-language fixtures, and `deploy/` for Compose and monitoring. Create paths as each component ships. A local install should still work without Go, FastAPI or Docker.
+Shared Python code lives in `src/shell_agent/`. The Go service and migrations live in `platform/api/`. The planner, runner, team client, fixtures and benchmarks have separate directories under `platform/`. Compose and monitoring live in `deploy/`. A standalone install needs none of the team services.
 
 ## One approval, one launch opportunity
 
@@ -68,7 +67,7 @@ Use an existing identity provider for short-lived JWT access tokens. Verify the 
 | Requester | Submit, view and cancel own runs. Read own results. |
 | Reviewer | Inspect pending specifications and approve or decline another member's request. |
 | Auditor | Read redacted event history and verification status. |
-| Administrator | Manage membership, registered workspaces and policy. Log each change. Approval requires a separate reviewer grant. |
+| Administrator | Reserved for future membership and workspace management. The pilot uses seeded grants. Approval requires a separate reviewer grant. |
 
 Treat the API, database operator and runner as trusted. Treat model replies, the queue, filenames, logs and command output as untrusted inputs. Keep credential-bearing commands out of the team workflow. Limit planning to the request, permitted metadata and matching references. Disable forwarding raw logs or results by default. Direct input skips the provider. Protect full specifications and bounded output separately from the audit trail. Define expiry and test deletion before using real data.
 
@@ -77,7 +76,7 @@ Only admit snapshots the requester may read in full. A script can print any read
 ### Storage and delivery
 
 - Use `project_members`, `workspaces`, `runs`, `run_revisions`, `decisions`, `attempts` and `audit_events`. Enforce one decision and one launch claim per run revision with unique constraints. Index the review inbox by `(project_id, status, created_at, id)` and the timeline by `(run_id, sequence)`. Check query plans on seeded data.
-- When adding RabbitMQ, commit the review decision, audit event, queued state and an `outbox` row in one MySQL transaction. Publish identifiers only, confirm delivery and tolerate [redelivery](https://www.rabbitmq.com/docs/reliability). A message only prompts a claim check. Acknowledge after the claim or a definitive stale-job decision. Retry delivery failures before claim with a bound.
+- The API commits the approval, audit event and `outbox` row in one transaction. RabbitMQ carries identifiers only. The worker checks the assignment on every [redelivery](https://www.rabbitmq.com/docs/reliability), then acknowledges after processing or identifying a stale job.
 - Cancel queued work before claim. After claim, show cancellation as pending until termination is observed. If the worker disappears after launch intent, record **Outcome unknown** and reconcile by attempt ID. Never automatically replay a possibly started command. A database transaction cannot guarantee that an external process ran exactly once.
 - Use Redis to limit planning requests per project and user. On Redis failure, pause new paid planning calls while preserving status, cancellation and direct review. Cache versioned public reference lookups only if measurements justify it. Never cache approvals or authorization decisions.
 

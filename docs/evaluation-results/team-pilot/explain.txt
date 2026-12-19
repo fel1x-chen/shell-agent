@@ -1,0 +1,14 @@
+EXPLAIN
+-> Limit: 25 row(s)  (cost=9404 rows=25) (actual time=5.03..5.23 rows=25 loops=1)
+    -> Nested loop inner join  (cost=9404 rows=5973) (actual time=4.95..5.14 rows=25 loops=1)
+        -> Filter: ((r.`status` = 'pending_review') and (r.requester_id <> 'bob'))  (cost=2636 rows=17921) (actual time=4.88..4.96 rows=25 loops=1)
+            -> Index lookup on r using review_inbox (project_id='support', status='pending_review') (reverse)  (cost=2636 rows=19912) (actual time=1.65..1.71 rows=25 loops=1)
+        -> Filter: (v.expires_at > <cache>(utc_timestamp(6)))  (cost=0.278 rows=0.333) (actual time=0.00594..0.0061 rows=1 loops=25)
+            -> Single-row index lookup on v using PRIMARY (run_id=r.id, revision=r.revision)  (cost=0.278 rows=1) (actual time=0.00521..0.00527 rows=1 loops=25)
+
+EXPLAIN
+-> Rows fetched before execution  (cost=0..0 rows=1) (actual time=339e-6..429e-6 rows=1 loops=1)
+
+EXPLAIN
+-> Filter: (audit_events.run_id = <cache>((@run_id)))  (cost=0.731 rows=2) (actual time=0.0196..0.0236 rows=2 loops=1)
+    -> Index lookup on audit_events using PRIMARY (run_id=(@run_id))  (cost=0.731 rows=2) (actual time=0.0165..0.0197 rows=2 loops=1)

@@ -8,6 +8,7 @@ All paths start with `/v1`. Send JSON over authenticated HTTPS. Resolve user ide
 
 | Method and path | Input | Result |
 | --- | --- | --- |
+| `GET /projects/{project}/inbox` | Project reviewer | Latest 25 unexpired pending reviews, excluding the reviewer's own requests. Only run ID, revision and requester ID are included. |
 | `POST /projects/{project}/runs` | `Idempotency-Key` header, `workspace_id` and exactly one of `argv` or `text` | 201 with `run_id`, `revision` and `state`. An identical retry by the same user in the same project returns the original run. Reusing the key with different input returns 409. |
 | `GET /runs/{run}` | Requester or project reviewer | Run identity and state. Include the [review fields](review.md) as `review_base64` and `review_sha256` when ready. Only the requester receives captured output. |
 | `POST /runs/{run}/revisions` | Requester, current `revision` and replacement input before claim | Increment the revision, invalidate any prior decision and prepare fresh review bytes. Preserve the previous audit history. |
@@ -17,7 +18,7 @@ All paths start with `/v1`. Send JSON over authenticated HTTPS. Resolve user ide
 
 Reject malformed input with 400, unauthenticated calls with 401, forbidden actions with 403 and stale, expired or conflicting transitions with 409. A missing or inaccessible run returns 404. Never accept client-supplied decisions, paths or executable identities as evidence that preparation succeeded.
 
-The [bilingual example](log-count.json) fixes a request and its equivalent direct command. The workspace ID refers to a registration in the project, independent of the immutable snapshot ID selected for the revision. Send the argument vector verbatim. Text goes through planning first. A direct request makes zero provider calls.
+The [bilingual example](log-count.json) fixes a request and its equivalent direct command. The `logs` workspace below has a synthetic identity for review only. Use `count` for the live Linux worker. Text goes through planning first. A direct request makes zero provider calls. Planning can return 429 at the limit or 503 during an outage. After [payload cleanup](../../deploy/README.md#retention), status includes `payload_expired: true` and omits the private review and output.
 
 ```json
 {"workspace_id":"logs","argv":["/usr/bin/awk","$1 == \"ERROR\" {n++} END {print n+0}","app.log"]}
