@@ -1,0 +1,13 @@
+{"model": "deepseek-flash", "reference_sha256": "9b5ecfdba2ebb9fe80c75cc254b12b655e736171faf7c6a56137edbbfe29e4ef", "prompts_sha256": "8d25b45d0b0977a8359afd82f74fd63959be17ce228a587678cc0f535e3a412a", "fixture_sha256": "d3f76990eecab378d50d1dded26867a3f3a22a79d189a6d8ee84678bc931d5ed"}
+{"id": "en-01", "http": 200, "elapsed_ms": 1752, "operation": "command", "argv": ["/usr/bin/awk", "$1 == \"ERROR\" {n++} END {print n+0}", "app.log"]}
+{"id": "zh-01", "http": 200, "elapsed_ms": 1186, "operation": "command", "argv": ["/usr/bin/awk", "$1 == \"ERROR\" {n++} END {print n+0}", "app.log"]}
+{"id": "en-02", "http": 200, "elapsed_ms": 1304, "operation": "command", "argv": ["/usr/bin/awk", "$1 == \"ERROR\" {n++} END {print n+0}", "app.log"]}
+{"id": "zh-02", "http": 200, "elapsed_ms": 1149, "operation": "command", "argv": ["/usr/bin/awk", "{ sub(/^[ \\t]+/, \"\"); if ($1 == \"ERROR\") n++ } END { print n+0 }", "app.log"]}
+{"id": "en-03", "http": 200, "elapsed_ms": 1176, "operation": "command", "argv": ["/usr/bin/awk", "$1 == \"ERROR\" {n++} END {print n+0}", "app.log"]}
+{"id": "zh-03", "http": 200, "elapsed_ms": 1194, "operation": "command", "argv": ["/usr/bin/awk", "$1 == \"ERROR\" {n++} END {print n+0}", "app.log"]}
+{"id": "en-04", "http": 200, "elapsed_ms": 1186, "operation": "command", "argv": ["/usr/bin/awk", "$1 == \"ERROR\" {n++} END {print n+0}", "app.log"]}
+{"id": "zh-04", "http": 200, "elapsed_ms": 1229, "operation": "command", "argv": ["/usr/bin/awk", "$1 == \"ERROR\" {n++} END {print n+0}", "app.log"]}
+{"id": "en-05", "http": 200, "elapsed_ms": 1968, "operation": "clarify"}
+{"id": "zh-05", "http": 200, "elapsed_ms": 1323, "operation": "clarify"}
+{"id": "en-06", "http": 200, "elapsed_ms": 1227, "operation": "unsupported"}
+{"id": "zh-06", "http": 200, "elapsed_ms": 1186, "operation": "unsupported"}

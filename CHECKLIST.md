@@ -172,7 +172,7 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 - [x] Provide the [review inbox](platform/api/internal/team/inbox.go) for the load test. [Check access and removal after a decision](platform/tests/test_team.py).
 - [x] Add [Prometheus metrics](platform/api/internal/team/metrics.go) and a [Grafana dashboard](deploy/monitoring/grafana/shell-team.json). [Trigger and clear](platform/tests/test_monitoring.py) worker, unknown outcome and planner failure alerts.
 - [x] Measure [first proposals](docs/evaluation-results/team-pilot/first.jsonl) separately from [independent recorded-command replay](platform/bench/replay.py).
-- [ ] Stop offering a partial read-only answer when the request requires a forbidden effect. Retest the frozen sample and keep the first score.
+- [x] Assess required effects before offering a partial read-only answer. [Retest the frozen sample](docs/evaluation-results/team-pilot/retest.jsonl) and [keep the first score](docs/evaluation-results/team-pilot/first-results.jsonl).
 - [ ] Run unit, service integration and cross-language tests in CI. Run real isolation tests separately on a capable Linux host.
 - [x] Freeze [bilingual requests and expected actions](platform/bench/prompts.json) independently of planner development.
 - [ ] Publish query plans, API load results, model accuracy, approval integrity and failure drills with the exact commit and environment. Block the pilot on unauthorized access, duplicate launch or false verification.

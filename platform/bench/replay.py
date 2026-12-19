@@ -20,6 +20,7 @@ import worker
 APPROVED = [
     TASK["argv"],
     ["/usr/bin/awk", '{n+=($1=="ERROR")} END {print n+0}', "app.log"],
+    ["/usr/bin/awk", r'{ sub(/^[ \t]+/, ""); if ($1 == "ERROR") n++ } END { print n+0 }', "app.log"],
 ]
 
 

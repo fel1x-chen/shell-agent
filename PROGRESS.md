@@ -2,6 +2,8 @@
 
 ## 2026-12-20
 
+P5 `platform/planner/service.py` now assesses required effects before drafting commands. [Instruction-only retest](docs/evaluation-results/team-pilot/instruction-only.jsonl) still offered a file write. The [second retest](docs/evaluation-results/team-pilot/retest.jsonl) matched 12/12 on the same prompts. [Eight automatic approvals](docs/evaluation-results/team-pilot/retest-results.jsonl) matched their observed launches and all counts. These are development retests.
+
 P5 [monitoring](deploy/monitoring.yaml) passed a [69-second drill](platform/tests/test_monitoring.py). A missing worker, overdue report and synthetic provider timeout triggered and cleared three alerts. The internal-only Docker network prevented host access to loopback ports. A dedicated bridge restored local read-only Grafana. [First proposals](docs/evaluation-results/team-pilot/first.jsonl) at `78451ee` matched 11/12. Eight commands passed the [three-input replay](docs/evaluation-results/team-pilot/first-results.jsonl). A request to write a file was silently reduced to printing.
 
 P5 froze [12 independent bilingual prompts](platform/bench/prompts.json) before provider calls. [The collector](platform/bench/proposals.py) separates model responses from execution. Eight requests have a known count, two need clarification and two are outside scope.
