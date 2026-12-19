@@ -1,8 +1,8 @@
 # Official reference coverage
 
-The installed corpus adds 12 shared reference sections for PowerShell, GNU commands, Linux processes and services, and Git. Each section has a source URL and a platform. The existing TCP and archive planning sections remain available.
+The package includes 28 local notes. Chat and planning share 20 sections on PowerShell, GNU commands, Linux processes and services, and Git. Six notes are for chat and two cover TCP and archive planning. The shared sections cite the source manuals. The index runs locally and sends selected excerpts with the model request.
 
-Six fixture queries check that the expected source ranks first in both chat and planning. They cover free space, process ID, service logs, staged changes and commit history on Windows or Linux. The prior planning corpus contained none of these target sources.
+[Fourteen fixture queries](../tests/test_retrieval.py) check the top source in chat and planning. They cover free space, process IDs, service logs, Git, numeric sorting, filenames, depth, byte limits, matching lines and file copies. These are ranking checks. The planning results below describe the earlier corpus.
 
 ## Windows planning smoke check
 

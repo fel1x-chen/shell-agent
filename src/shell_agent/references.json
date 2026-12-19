@@ -299,11 +299,20 @@
       "search text",
       "文本搜索",
       "搜索文字",
-      "匹配字符串"
+      "匹配字符串",
+      "lines starting with",
+      "literal prefix",
+      "lines ending in",
+      "case-sensitive",
+      "区分大小写",
+      "原行",
+      "行首",
+      "行尾",
+      "字面前缀"
     ],
     "scope": "shared",
-    "text": "Use the built-in literal search for a workspace file. For PowerShell string matching, Select-String -LiteralPath PATH -Pattern TEXT -SimpleMatch takes a literal pattern; use -CaseSensitive if requested. Verify the output line and path match the request.",
-    "section": "Use the built-in literal search for a workspace file. For PowerShell string matching, Select-String -LiteralPath PATH -Pattern TEXT -SimpleMatch takes a literal pattern; use -CaseSensitive if requested. Verify the output line and path match the request."
+    "text": "Use Select-String -SimpleMatch for a literal substring. To anchor a prefix or suffix, use a regex with ^ or $ and escape metacharacters in the literal text. Use -CaseSensitive for an exact case match. Expand the Line property for original text without path or line prefixes. A literal search must not add spaces, word boundaries or sorting.",
+    "section": "Use Select-String -SimpleMatch for a literal substring. To anchor a prefix or suffix, use a regex with ^ or $ and escape metacharacters in the literal text. Use -CaseSensitive for an exact case match. Expand the Line property for original text without path or line prefixes. A literal search must not add spaces, word boundaries or sorting."
   },
   {
     "title": "Logical size and count of workspace files",
@@ -323,5 +332,155 @@
     "scope": "shared",
     "text": "For a workspace size query, sum the byte lengths of the selected regular files and count those same files. A filename filter applies at every requested directory depth. Report the logical total and count to the user. For largest files, rank the selected files by byte length and retain the requested number. A request to report a number needs no output file unless the user names one.",
     "section": "For a workspace size query, sum the byte lengths of the selected regular files and count those same files. A filename filter applies at every requested directory depth. Report the logical total and count to the user. For largest files, rank the selected files by byte length and retain the requested number. A request to report a number needs no output file unless the user names one."
+  },
+  {
+    "title": "PowerShell numeric ordering",
+    "platform": "Windows",
+    "category": "command",
+    "source": "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/sort-object?view=powershell-5.1",
+    "terms": [
+      "sort-object",
+      "numeric sort",
+      "numeric order",
+      "largest numbers",
+      "smallest numbers",
+      "numerically",
+      "按数值",
+      "按数字",
+      "数值排序",
+      "每行的数字"
+    ],
+    "scope": "shared",
+    "text": "Get-Content returns strings. To sort numeric rows by their value, pass them to Sort-Object with a numeric key such as { [double]$_ }. Add -Descending for high to low. Take the requested number of rows after sorting. Leave out -Unique when duplicates must survive.",
+    "section": "Get-Content returns strings. To sort numeric rows by their value, pass them to Sort-Object with a numeric key such as { [double]$_ }. Add -Descending for high to low. Take the requested number of rows after sorting. Leave out -Unique when duplicates must survive."
+  },
+  {
+    "title": "Count matching PowerShell pipeline objects",
+    "platform": "Windows",
+    "category": "command",
+    "source": "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/measure-object?view=powershell-5.1",
+    "terms": [
+      "measure-object",
+      "count lines",
+      "count how many lines",
+      "matching lines",
+      "line count",
+      "how many matches",
+      "统计行数",
+      "行数",
+      "匹配数量",
+      "多少行",
+      "统计匹配"
+    ],
+    "scope": "shared",
+    "text": "Filter lines first, then use Measure-Object to count the remaining pipeline objects. For a bare integer, select the Count property with Select-Object -ExpandProperty Count or read the .Count property of the parenthesized measurement. Plain Measure-Object produces a report with headings.",
+    "section": "Filter lines first, then use Measure-Object to count the remaining pipeline objects. For a bare integer, select the Count property with Select-Object -ExpandProperty Count or read the .Count property of the parenthesized measurement. Plain Measure-Object produces a report with headings."
+  },
+  {
+    "title": "GNU sort numeric keys",
+    "platform": "Linux",
+    "category": "command",
+    "source": "https://man7.org/linux/man-pages/man1/sort.1.html",
+    "terms": [
+      "sort -n",
+      "numeric sort",
+      "numeric order",
+      "largest numbers",
+      "smallest numbers",
+      "numerically",
+      "按数值",
+      "按数字",
+      "数值排序",
+      "每行的数字"
+    ],
+    "scope": "shared",
+    "text": "For decimal rows, sort -n compares values. Use -r for descending order and follow the sort with head when a limit is requested. Avoid -u unless duplicate values should collapse. Scientific notation calls for -g.",
+    "section": "For decimal rows, sort -n compares values. Use -r for descending order and follow the sort with head when a limit is requested. Avoid -u unless duplicate values should collapse. Scientific notation calls for -g."
+  },
+  {
+    "title": "GNU find depth and exact byte thresholds",
+    "platform": "Linux",
+    "category": "command",
+    "source": "https://man7.org/linux/man-pages/man1/find.1.html",
+    "terms": [
+      "immediate regular files",
+      "basenames",
+      "sized at least",
+      "file size",
+      "larger than",
+      "smaller than",
+      "bytes",
+      "字节的",
+      "文件大小",
+      "大于等于",
+      "纯文件名",
+      "下一级"
+    ],
+    "scope": "shared",
+    "text": "Search immediate children with find DIR -maxdepth 1 -type f. An explicit starting directory includes dotfiles. Use -printf '%f\\n' for a filename with its extension. In -size, c means bytes, + means strictly greater, and a minus sign means strictly less. For at least N bytes use ! -size -Nc with N replaced by the limit. Keep the stated limit unchanged.",
+    "section": "Search immediate children with find DIR -maxdepth 1 -type f. An explicit starting directory includes dotfiles. Use -printf '%f\\n' for a filename with its extension. In -size, c means bytes, + means strictly greater, and a minus sign means strictly less. For at least N bytes use ! -size -Nc with N replaced by the limit. Keep the stated limit unchanged."
+  },
+  {
+    "title": "GNU grep line filters and counts",
+    "platform": "Linux",
+    "category": "command",
+    "source": "https://man7.org/linux/man-pages/man1/grep.1.html",
+    "terms": [
+      "grep",
+      "line count",
+      "lines starting with",
+      "lines beginning with",
+      "lines ending in",
+      "count how many lines",
+      "matching lines",
+      "case-sensitive",
+      "literal prefix",
+      "区分大小写",
+      "原行",
+      "行数",
+      "行首",
+      "行尾",
+      "字面前缀"
+    ],
+    "scope": "shared",
+    "text": "For a requested pipeline, send a reader's output to grep. An anchored pattern matches a start (^) or end ($). Escape regex metacharacters in the literal part. Matching is case sensitive by default. Preserve input order. Use grep -c for a count of matching lines. Without -c, grep prints those lines. A count of zero can produce exit status 1.",
+    "section": "For a requested pipeline, send a reader's output to grep. An anchored pattern matches a start (^) or end ($). Escape regex metacharacters in the literal part. Matching is case sensitive by default. Preserve input order. Use grep -c for a count of matching lines. Without -c, grep prints those lines. A count of zero can produce exit status 1."
+  },
+  {
+    "title": "Copy regular files without changing contents",
+    "platform": "Linux",
+    "category": "command",
+    "source": "https://man7.org/linux/man-pages/man1/cp.1.html",
+    "terms": [
+      "byte-for-byte",
+      "copy a file",
+      "overwrite",
+      "copy file",
+      "逐字节",
+      "覆盖",
+      "复制文件"
+    ],
+    "scope": "shared",
+    "text": "For one regular file use cp -- SOURCE DESTINATION. Quote literal filenames inside a script. A normal copy can replace an existing writable destination while keeping the source. Confirm both paths and the intended overwrite direction. A no-clobber option prevents replacement. Check the bytes independently if requested.",
+    "section": "For one regular file use cp -- SOURCE DESTINATION. Quote literal filenames inside a script. A normal copy can replace an existing writable destination while keeping the source. Confirm both paths and the intended overwrite direction. A no-clobber option prevents replacement. Check the bytes independently if requested."
+  },
+  {
+    "title": "Copy one PowerShell file to an exact destination",
+    "platform": "Windows",
+    "category": "command",
+    "source": "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/copy-item?view=powershell-5.1",
+    "terms": [
+      "copy-item",
+      "copy a file",
+      "copy file",
+      "overwrite",
+      "byte-for-byte",
+      "逐字节",
+      "覆盖",
+      "复制文件"
+    ],
+    "scope": "shared",
+    "section": "To copy the bytes of a regular file, use Copy-Item -LiteralPath SOURCE -Destination TARGET. Keep both filenames explicit. A directory destination has different semantics. Read and rewrite as text only for requested text conversions. Replacing an existing file requires a clear request and approval.",
+    "text": "To copy the bytes of a regular file, use Copy-Item -LiteralPath SOURCE -Destination TARGET. Keep both filenames explicit. A directory destination has different semantics. Read and rewrite as text only for requested text conversions. Replacing an existing file requires a clear request and approval."
   }
 ]

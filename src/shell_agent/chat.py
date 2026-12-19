@@ -246,7 +246,8 @@ def ask(state, session, client, question, *, model=None, workspace=None, rag=Tru
             "outputs, constraints, and language. Do not add steps, guess missing details, or grant permissions. "
             "Briefly describe what will be planned. The interface adds the review action separately. "
             "For general questions or explanations, answer directly with null task_request and null command. "
-            "If the user explicitly asks for the command itself, provide a command preview with null task_request. "
+            "When asked which command to use, put the invocation in the command array, even when the "
+            "request ends in a question mark. Set task_request to null. Do not bury a proposed command in prose. "
             "For example, 'How do I see what Git changed?' is a question, 'give me the command for Git status' "
             "requests a command preview, and 'check which files Git changed' requests a task. "
             "After a preview, '现在帮我查一下最大的两个日志文件' requests a task. "
@@ -312,7 +313,8 @@ def ask(state, session, client, question, *, model=None, workspace=None, rag=Tru
             "Connect the input reader to the operation using | even if the tool accepts a file. "
             "Feed the reader's stdout into the filter. A trailing '| cat' does not count. "
             "Match a prefix from the first character without inventing spaces or other delimiters. "
-            "Each stage must do useful work. Never pipe into a final cat. Check case sensitivity and whole-word constraints. "
+            "Each stage must do requested work. Avoid redundant trailing cat, sorting or deduplication. "
+            "Check case sensitivity and whole-word constraints. "
             "Use word boundaries for whole words only. For literal substring matches, do not add word boundaries. PowerShell comparisons default to case-insensitive."
         )
     prose = re.sub(r"""(?<!\w)'[^']*'|"[^"]*"|`[^`]*`|“[^”]*”""", "", question)

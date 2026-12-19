@@ -87,6 +87,7 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 - [x] Allow explicit PowerShell or Bash scripts in [direct entry](tests/test_command_input.py). Preserve the text through [review and execution](tests/test_cli.py).
 - [x] Pass [host home and temporary directory variables](tests/test_state.py) without inheriting API keys.
 - [ ] Check light and dark desktop layouts at realistic window sizes, long commands, pending approval, refusal, success and failure.
+- [x] Check [official sources](docs/official-reference-coverage.md) for numeric order, selection, depth, byte boundaries and copying in chat and planning.
 - [ ] Check literal paths, basename output, prefix matching and pipeline form against fresh bilingual cases. Recheck the 90% first-command target on the release candidate.
 - [x] [Ask for missing deletion rules](tests/test_overwrite.py) on ambiguous file cleanup requests. Preserve explicit targets, follow-ups and non-destructive questions.
 - [ ] Recheck cmdlet invocation, filename exclusions, OS version, pipeline form and explanation language on both platforms.

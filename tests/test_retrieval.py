@@ -40,6 +40,14 @@ class RetrievalTests(unittest.TestCase):
             ("Linux", "Find service logs from earlier today", "journalctl"),
             ("Linux", "Show the paths with staged changes", "git-diff"),
             ("Windows", "列出代码库的最近提交", "git-log"),
+            ("Windows", "Sort the values in numeric order and retain duplicates", "sort-object"),
+            ("Windows", "只显示匹配的行数", "measure-object"),
+            ("Windows", "保留以数字开头的原行", "select-string"),
+            ("Windows", "Make a byte-for-byte copy of the archive", "copy-item"),
+            ("Linux", "按数值从小到大排列，保留重复行", "sort.1"),
+            ("Linux", "Find all regular files larger than 32 bytes", "find.1"),
+            ("Linux", "Count matching lines in today's input", "grep.1"),
+            ("Linux", "逐字节复制文件到指定路径", "cp.1"),
         ):
             with self.subTest(system=system, query=query):
                 self.assertFalse(any(source in note["source"] for note in baseline.search(query, system)))

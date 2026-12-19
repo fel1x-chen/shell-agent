@@ -2,6 +2,8 @@
 
 ## 2026-12-19
 
+- `src/shell_agent/{chat.py,references.json}` request a reviewable preview for command questions and add seven manual sections. The original Git question reached review and ran successfully in Qt. `tests/test_{retrieval,chat_preview,providers}.py` passed 21 tests, including 14 source-ranking queries. `scripts/evaluate_field.py` pins the pre-expansion results at `e77d4e0`.
+
 - `src/shell_agent/{chat,planner,providers}.py` share a single preview correction for invalid JSON or unsupported Windows shells. Both platforms passed 26 focused checks. `360d287` fixed the eight ambiguous cases on each OS but both tested cloud providers still suggested CMD. `scripts/launch_desktop.py` now waits for the OS availability probe after the first bundle check left its temporary directory locked. [Retest records](docs/evaluation-results/field-dec19).
 
 - `src/shell_agent/{file_intent,chat,tasks,planner,desktop}.py` ask for ambiguous deletion rules, correct an unavailable Windows cmdlet once and share the wrapped command block. An earlier deletion question could carry into a new query. New deletion requests now start independently. Passed 65 Windows and 64 Linux planning tests plus 25 focused checks per OS. `docs/evaluation-results/field-dec19` preserves the original model responses and decline-only replays.
