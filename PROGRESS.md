@@ -2,6 +2,10 @@
 
 ## 2026-12-19
 
+- `docs/field-evaluation.md` records the frozen RC1 application at `9773cab`. Windows passed 45/48 first and 46/48 final command checks. Linux passed 48/48. Concurrent VM use stopped 24 Windows reviews. An idle replay with the same response digest reached 48/48. Wrong quote characters and a legacy registry version are still recorded in `docs/evaluation-results/field-dec19/grades.json`.
+
+- `9773cab` ran 236 tests per OS. Windows passed 234 with two Linux skips. Linux passed 230 with six Windows skips. Both desktop archives passed extraction and SHA-256 checks. Installed CLI tests ran from outside the checkout under ordinary accounts. `README.md`, `CONTRIBUTING.md`, `.github/` and `docs/release-rc1.md` cover setup, triage and build limits. Repository About edits were left unsaved for the owner.
+
 - `src/shell_agent/desktop.py` lets history shrink and shortens long headers while retaining the full text. Windows at 150% showed history overlapping failure details. Checked both themes, long commands, refusal and exit 7 from 920 × 630 to 1260 × 760. [Live OpenAI review and result](docs/images).
 - `src/shell_agent/references.json` and `tests/test_retrieval.py` add PowerShell 5.1 line selection and original-text matching. A broad Chinese term displaced counting and was removed. Recomputed the suffix count from the input after a hand-count error. All [eight generated read-only scripts](docs/evaluation-results/field-dec19/line-selection.jsonl) matched the fixed approvals and actual Host outputs.
 - At `e316d1e`, Windows passed 234/236 and Linux 230/236 with platform-specific skips. [Field tests](docs/field-evaluation.md) reached all 48 reviews on each OS. Initial command quality on that retest was 45/48 and 48/48 respectively. `scripts/score_field.py` checks the fixture, reply hashes and human labels. Earlier misses stay in the report.

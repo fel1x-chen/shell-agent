@@ -1,20 +1,54 @@
-name: CLI
-on: [push, pull_request]
+name: Windows and Linux
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        python: ['3.10', '3.13']
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: '3.10'
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
       - name: Install Qt runtime libraries
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3
       - run: python -m pip install ".[desktop]"
+      - run: python -m pip check
       - run: shell-agent --version
       - run: shell-agent --help
-      - run: python -m unittest discover -s tests -v
+      - run: shell-agent chat --help
+      - name: Recount published command evaluations
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        run: |
+          python scripts/score_commands.py
+          python scripts/score_field.py
+      - name: Test the installed CLI and desktop without provider keys
+        run: python -m unittest discover -s tests -v
+      - name: Build and open the extracted desktop bundle
+        if: matrix.python == '3.13' && github.ref == 'refs/heads/main'
+        run: |
+          python -m pip install "pyinstaller>=6.12,<7"
+          python scripts/build_desktop.py
+      - name: Save candidate archive and SHA-256
+        if: matrix.python == '3.13' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ShellAgent-${{ runner.os }}-${{ github.sha }}
+          path: dist/ShellAgent-*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

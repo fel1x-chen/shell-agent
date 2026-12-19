@@ -1,0 +1,47 @@
+name: Bug report
+description: Report unexpected behavior in the CLI or desktop app
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report approval bypasses, unintended access or exposed credentials [privately](https://github.com/fel1x-chen/shell-agent/blob/main/SECURITY.md).
+        Use synthetic filenames and sample output. Never include a key or private command history.
+  - type: input
+    id: version
+    attributes:
+      label: Version, operating system and shell
+      placeholder: 2.0.0rc1, Windows 11, Windows PowerShell 5.1
+    validations:
+      required: true
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Where did this happen?
+      options:
+        - Desktop Chat
+        - Desktop Commands
+        - CLI chat
+        - CLI run
+        - CLI task
+        - Installation or startup
+    validations:
+      required: true
+  - type: input
+    id: config
+    attributes:
+      label: Permissions and model if applicable
+      placeholder: Default, OpenAI, gpt-5.5
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce this?
+      description: Include the request or command, a small test directory and any approval choices.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What did you expect and what happened?
+      description: Include the exact error and any differences between the preview, output and files.
+    validations:
+      required: true

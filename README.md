@@ -1,49 +1,55 @@
-<p align="center"><img src="src/shell_agent/assets/shell-agent.png" width="88" height="88" alt="Shell Agent icon"></p>
+<p align="center"><img src="src/shell_agent/assets/shell-agent.png" width="76" height="76" alt=""></p>
 
 <h1 align="center">Shell Agent</h1>
-<p align="center">Turn English or Chinese requests into shell commands on Windows and Linux. Review the command and its effects before you run it.</p>
-<p align="center"><a href="docs/usage.md">User guide</a> · <a href="docs/project-overview.md">Architecture</a> · <a href="docs/security-model.md">Security model</a> · <a href="SECURITY.md">Report a vulnerability</a> · <a href="CHECKLIST.md">Roadmap</a></p>
 
-## Try it
+<p align="center">Describe a command in English or Chinese. Check exactly what will run on Windows or Linux, edit it and approve once.</p>
 
-In a Git repository, ask **“Give me a command to show changed files in short format.”**
+<p align="center">
+  <a href="https://github.com/fel1x-chen/shell-agent/actions/workflows/cli.yml"><img src="https://github.com/fel1x-chen/shell-agent/actions/workflows/cli.yml/badge.svg?branch=main" alt="Windows and Linux CI"></a>
+</p>
 
-Shell Agent can propose `git status --short` and explain the output. Select **Review latest command** in desktop Chat or type `/run` in CLI chat. Check the executable, arguments, working directory and permissions. Choose **Edit** or type `e` to revise the command and review it again before approving.
+<p align="center"><a href="docs/usage.md">User guide</a> · <a href="docs/release-rc1.md">Desktop builds</a> · <a href="docs/security-model.md">Security</a> · <a href="docs/field-evaluation.md">Evaluation</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
-Already know the command? Enter `git status --short` in **Commands** or run `shell-agent run git status --short` in a terminal. Direct input skips DeepSeek and goes through the same local review.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-dark.png">
+  <img src="docs/images/review-light.png" width="100%" alt="Shell Agent shows a Git status suggestion alongside the full executable, arguments, working directory and one-time approval.">
+</picture>
 
-## Install from source
+Ask **“Which Git command shows changed and untracked files in short format?”** Chat suggests `git status --short`. Choose **Review latest command** or type `/run` to see the resolved program, extra Git safeguards and working directory. Edit, decline or approve once. [See the result](docs/images/result-dark.png)
 
-From the repository root, use Python 3.10 or later.
+## Get started
+
+Extract a [desktop build](docs/release-rc1.md) or install from a clone with Python 3.10+. The Windows build is unsigned.
 
 **Windows · PowerShell**
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[desktop]"
+.\.venv\Scripts\python.exe -m pip install ".[desktop]"
 .\.venv\Scripts\shell-agent.exe desktop
 ```
 
-**Linux**
+**Linux · Bash**
 
-```sh
+```bash
 python3 -m venv .venv && . .venv/bin/activate
-python -m pip install -e ".[desktop]"
+python -m pip install ".[desktop]"
 shell-agent desktop
 ```
 
-Choose **Change workspace** to select a folder. For chat and planning, enter your key under **DeepSeek key** or set `DEEPSEEK_API_KEY`. Planning can send relevant command output to DeepSeek. Direct commands work without a key.
+Open **Model** to choose DeepSeek, OpenAI, a local server or [another provider](docs/usage.md#model-and-api-key). The selected provider receives prompts and relevant context. Already know the command? **Commands** and `shell-agent run` skip the model entirely.
 
-## How execution works
+With the virtual environment active, try these CLI examples.
 
-Review the exact command, arguments and working directory before launch. Eligible general commands run offline on a private workspace copy. Inspect the diff before applying changes and confirm deletions separately. Host access requires explicit selection. [Permissions and platform limits](docs/usage.md#command-sandbox)
+```sh
+shell-agent run git status --short
+shell-agent chat --provider openai
+shell-agent task --stepwise "Show the current Git branch"
+```
 
-A failed task command can receive [one proposed correction](docs/usage.md#correcting-a-failed-command). Review the revised arguments before retrying. **Completed** means the task passed an independent result check. Otherwise look for **Executed** or **Files Produced**.
+## What approval allows
 
-## Release status
+- **Default** handles supported local reads directly after approval. Other eligible commands run offline on an isolated project copy. Review the diff before applying changes. Deletions require another confirmation.
+- **Host** gives a command your account's file and network access. Switching to Host requires an explicit choice and a separate approval. Required isolation stops if unavailable.
 
-In the [December 19 command evaluation](docs/command-evaluation.md), DeepSeek's first proposal matched 30/32 requests on Windows and 28/32 on Linux. With the selected permissions, 18/32 Windows requests and 28/32 Linux requests produced a correct first command that reached review. Each platform passed 20/20 separate fixed execution checks.
-
-The [December 12 bundles and broader desktop trials](docs/release-dec12.md) predate workspace change review, command editing and error correction. Both desktop holdouts scored **0/12** on first submission in default mode.
-
-To try the desktop bundle, extract the entire archive and launch `ShellAgent` from its folder. The Windows candidate is unsigned. Enforced Smart App Control blocked it on a clean Windows 11 guest. [Installation and platform requirements](docs/usage.md#desktop) · [Five-minute acceptance walkthrough](docs/usage.md#five-minute-desktop-acceptance)
+[Platform limits](docs/usage.md#command-sandbox) · [Architecture](docs/project-overview.md) · [Test results and open issues](CHECKLIST.md) · [Report a vulnerability privately](SECURITY.md)

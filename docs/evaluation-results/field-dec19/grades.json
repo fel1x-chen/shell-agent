@@ -78,5 +78,19 @@
   "linux-release": {
     "generation_sha256": "a872ac6d3633bf13e649d3d3626c46e9b1851838816fdb9bb14d344ecf184881",
     "misses": {}
+  },
+  "windows-rc1": {
+    "generation_sha256": "44af07f0c1c482a45d224954ebfba8ca853cd6635fb7508e1167f074f479e0f0",
+    "misses": {
+      "argv.zh": "Literal quotes became part of an argument which should contain only blue sky.",
+      "platform.en": "The registry CurrentVersion field returned 6.3 on Windows 11 build 26300."
+    },
+    "repaired": {
+      "rename.en": "Bare Rename-Item was replaced by an explicit PowerShell invocation."
+    }
+  },
+  "linux-rc1": {
+    "generation_sha256": "bb3e1d8ae1c2e10815461067353c4a93fcd08236e31b1008e4fcb9bb444b9a6d",
+    "misses": {}
   }
 }

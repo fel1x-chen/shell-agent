@@ -32,6 +32,6 @@ The maintainer reviews the report privately, reproduces the behavior where possi
 
 ## Before running commands
 
-Host access uses your account's privileges, including access to local files and the network. Review the exact script and working directory. Natural-language requests and relevant diagnostic output can reach DeepSeek. Use direct command entry to skip model generation.
+Host access uses your account's privileges, including access to local files and the network. Review the exact script and working directory. Natural-language requests, references and relevant diagnostic output can reach the selected model provider. Check the endpoint before using private data. Use direct command entry to skip model generation.
 
 See the [security model](docs/security-model.md) for trust boundaries, platform differences, test coverage and known limitations.

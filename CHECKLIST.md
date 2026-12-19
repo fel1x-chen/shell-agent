@@ -2,7 +2,7 @@
 
 ## Current priority
 
-**Milestone 6.** Close the [measured command gaps](docs/command-evaluation.md#first-reply-failures). Maximize usable commands without silent permission changes. Put the exact launch command first at review.
+**Milestone 6.** Verify the [release candidate](docs/release-rc1.md) on GitHub, then complete owner acceptance. [Generation and review results](docs/field-evaluation.md) distinguish model errors from unavailable permissions.
 
 Work through the six milestones in order. Link passing evidence before checking an item. The [user guide](docs/usage.md) covers shipped behavior. The [architecture](docs/project-overview.md) defines scope and deferred features.
 
@@ -95,9 +95,10 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 - [x] Recheck cmdlet invocation, filename exclusions, OS version, pipeline form and explanation language on both platforms. [Cases that still missed](docs/evaluation-results/field-dec19/grades.json).
 - [x] Bound [malformed reply recovery](tests/test_chat_preview.py) and reject [unsupported Windows interpreters](tests/test_providers.py) before presenting a model-generated command.
 - [x] Measure fixed command outcomes on Windows and Linux. [Restricted Git, host, private workspace, export and refusals](tests/test_command_field.py).
-- [ ] Add a real preview-to-result screenshot and verify that GitHub metadata, supported shells and permission descriptions match the release.
+- [x] Add a real [preview](docs/images/review-light.png) and [result](docs/images/result-dark.png). Verify [supported shells](docs/usage.md#running-other-programs) and permission descriptions. Repository About fields are managed separately by the owner.
 - [ ] Refresh the GitHub landing page, contributor guidance, issue forms and regression checks. Verify the pushed revision.
-- [ ] Test both desktop packages and the CLI as ordinary users. Publish versioned artifacts, checksums, release notes, limitations and the command evaluation report.
+- [x] Test both desktop packages and installed CLIs as ordinary users. [Build checks, hashes and limits](docs/release-rc1.md) · [Command evaluation](docs/field-evaluation.md).
+- [ ] Verify that GitHub Actions provides both versioned desktop archives and their checksum files.
 
 **V2.0 stopping point:** Close the six milestones and owner acceptance, then prioritize maintenance and security fixes. Keep the existing TCP, ZIP, CSV and HTTPS examples. General desktop automation and additional business-specific tools are outside this release.
 

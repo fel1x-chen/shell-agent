@@ -18,6 +18,7 @@ from shell_agent.providers import select_model
 from shell_agent.state import State
 
 REVISIONS = {
+    "ba33fdef581e91df49c41f22b80803b6bae71b6b2bd0ef72ef902c76de1f572b": "9773cab49cfbd42474d3c5541ce2507254d1f8c7",
     "dee96976476f1d19fa08ca813e103a1640ad02280f7e2b1a5a9b0e96763648d8": "e316d1e970a004151aa2c6ceedef9b451b0d18f5",
     "32fbd0e63f2c1ec4809a7ae4ac26fb9c94171101bbd52c5b7d6cd6851b4a5b12": "719b5425ea686955f720d65f78b7e3a03120eeda",
     "f34c19431209748cbcae9303f7a78f1a4edad0ad8293b57af83669d2b667be37": "360d2878430161a6d1b0ae37aabe43cd408d9f9d",

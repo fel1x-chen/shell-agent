@@ -10,7 +10,7 @@ For example, ask for a command to list changed files in short format. Review `gi
 
 ```mermaid
 flowchart TD
-    UI["Qt desktop or CLI"] -->|English or Chinese| Model["DeepSeek command generation"]
+    UI["Qt desktop or CLI"] -->|English or Chinese| Model["Selected model"]
     Context["Platform, workspace, references and reviewed tool help"] --> Model
     Model --> Spec["Executable, arguments, working directory and scope"]
     UI -->|Direct command| Spec
@@ -32,6 +32,7 @@ The desktop and CLI share the same policy. Session state keeps each proposal, ap
 
 - Chat answers questions and previews commands. **Review latest command** and CLI `/run` submit a preview for local review. **Review plan** opens the stepwise task view. Direct input is available through **Commands** and `shell-agent run`.
 - Default uses bounded local operations for supported reads and specific publishers. General commands run on a private workspace copy in Windows Sandbox or Linux Bubblewrap. The guest has private temporary storage and no network. Windows Sandbox provides built-in PowerShell.
+- In Default mode, **Review on host** opens a fresh review for a command that needs the user's machine. It never authorizes a launch or changes later requests. A required isolation mode stops when unavailable.
 - Explicit Host access grants the process the current account's file and network permissions. The preview can identify the command without predicting every path a script will access.
 - Generated task commands can receive one [reviewed correction](usage.md#correcting-a-failed-command). The failed attempt stays in history. Only successful steps supply completion evidence.
 - TCP reports, log archives, CSV projection and scoped HTTPS downloads remain supported examples of controlled operations and artifact checks. [User guide](usage.md)
@@ -50,7 +51,7 @@ Defer a standalone code interpreter, general file manager, automatic dependency 
 
 Users can enter a command directly or describe a task in Chinese or English. A directly entered command bypasses model generation and goes through the same security review, approval, and execution path. If the platform cannot enforce a required filesystem or network restriction, explain the missing capability and stop before launch.
 
-Use direct process execution for supported programs. Resolve the executable and display its absolute path, argument list, and working directory before approval. Use explicit shell mode for cmdlets, pipelines, redirection, and multiline scripts. In shell mode, display the interpreter and exact script and run them with that interpreter. A missing interpreter is a visible error. Windows batch files require an explicit platform decision because they may be interpreted by a shell.
+Use direct process execution for supported programs. Resolve the executable and display its absolute path, argument list, and working directory before approval. Use explicit shell mode for cmdlets, pipelines, redirection, and multiline scripts. In shell mode, display the interpreter and exact script and run them with that interpreter. A missing interpreter is a visible error. Windows CMD and batch scripts are unsupported.
 
 Approval applies to the exact execution specification. Changes to the executable, interpreter, arguments, working directory, script, or confirmed targets require renewed approval. Operations such as archiving or replacing specific files should enumerate and show those targets before approval. Enforced filesystem and network limits bound what the launched process can do even after approval. Record which limits each platform can actually provide.
 
@@ -60,7 +61,7 @@ Treat model responses, retrieved documents, filenames, logs, and process output 
 
 The [command evaluation](command-evaluation.md) scores first proposals, replays reviews without approving model output, checks fixed commands against observed launches and verifies recovery in disposable workspaces. Keep the [open-ended desktop trials](release-holdout-dec12-d.md) as exploratory evidence. Their scores describe broader tasks and cannot establish command accuracy.
 
-The CLI and PySide6 desktop app use DeepSeek Flash by default. Natural-language generation requires a DeepSeek key. Test ordinary-user installation separately from trusted Windows distribution. [Candidate results](release-dec12.md)
+The CLI and desktop share [model settings](usage.md#model-and-api-key). DeepSeek Flash is the default. Users can select OpenAI, other hosted providers or a local endpoint. [Field evaluation](field-evaluation.md) separates generation, review and observed execution. [Packaging](release-rc1.md) covers the unsigned builds and platform limits.
 
 ## Project history
 

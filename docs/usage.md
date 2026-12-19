@@ -10,9 +10,11 @@
 
 Select a workspace and check the exact command before execution. When a generated command offers **Edit** or the CLI offers `e`, you can replace it before approval. Editing discards the pending approval and checks the replacement under the selected permissions. Review the final executable and arguments, including any restrictions added by Shell Agent. Corrections, built-in operations and publication prompts have separate reviews. Default runs eligible general commands on a private copy. See [sandbox limits](#command-sandbox) and [reviewed file exports](#reviewed-workspace-files).
 
+[See a real Git command at approval](images/review-light.png) · [Inspect the resulting output](images/result-dark.png)
+
 ## Quick Start
 
-Requires Python 3.10 or later. Set `DEEPSEEK_API_KEY` in the environment before using natural-language commands.
+Use Python 3.10 or later. Direct commands work immediately. For natural language, [choose a provider](#model-and-api-key) before using Chat or Task.
 
 ```sh
 python -m pip install -e .
@@ -29,7 +31,41 @@ shell-agent task "list local TCP listeners and save to report.json"
 shell-agent listeners --export report.json
 ```
 
-`shell-agent chat`, `shell-agent task`, and `shell-agent task --stepwise` require `DEEPSEEK_API_KEY` and use `deepseek-flash` by default. For tasks, `--model` accepts a DeepSeek model name. The model can propose a command for the current OS or select a built-in operation. The local application validates the proposal and asks for approval when execution is supported. Direct commands skip the planner. Report exports accept a new JSON filename in the current directory. Publication requires a filesystem supporting hard links and preserves existing files.
+The application validates each proposal and asks for approval before launch. Built-in reports require a new JSON filename in the workspace. Publication uses hard links to preserve existing files.
+
+## Model and API key
+
+On desktop, open **Model** in the top bar. Pick a provider and select a suggested model or type its exact ID. Check the address before entering a key. The saved model applies to new requests across desktop sessions. Start a new session when changing providers if you want to keep prior conversation context separate.
+
+In the CLI, choose the service per invocation. Both `chat` and `task` accept the same model options. Use `/model` in Chat to check the selection.
+
+```sh
+shell-agent chat --provider openai
+shell-agent chat --provider openai --model gpt-5.4-mini
+shell-agent task --provider deepseek "Show the current Git branch"
+shell-agent chat --provider ollama --model qwen3:8b
+shell-agent chat --provider custom --model your-model-id --base-url https://your-service.example/v1
+```
+
+| Provider ID | Suggested model | Key variable |
+| --- | --- | --- |
+| [`deepseek`](https://api-docs.deepseek.com/) (default) | `deepseek-flash` | `DEEPSEEK_API_KEY` |
+| [`openai`](https://developers.openai.com/api/docs/models/gpt-5.5) | `gpt-5.5` | `OPENAI_API_KEY` |
+| [`anthropic`](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk) | `claude-sonnet-4-6` | `ANTHROPIC_API_KEY` |
+| [`gemini`](https://ai.google.dev/gemini-api/docs/openai) | `gemini-3.1-flash-lite` | `GEMINI_API_KEY` |
+| [`groq`](https://console.groq.com/docs/openai) | `llama-3.3-70b-versatile` | `GROQ_API_KEY` |
+| [`mistral`](https://docs.mistral.ai/inference/conversations/chat-completion) | `mistral-small-latest` | `MISTRAL_API_KEY` |
+| [`zai`](https://docs.z.ai/api-reference/introduction) | `glm-5.4` | `ZAI_API_KEY` |
+| [`openrouter`](https://openrouter.ai/docs/quickstart) | `openai/gpt-5.4-mini` | `OPENROUTER_API_KEY` |
+| [`ollama`](https://docs.ollama.com/api/openai-compatibility) | Installed model on port 11434 | No key |
+| [`lmstudio`](https://lmstudio.ai/docs/developer/openai-compat) | Loaded model on port 1234 | No key |
+| `custom` | Your exact model ID | `SHELL_AGENT_API_KEY` and matching `SHELL_AGENT_BASE_URL` |
+
+OpenAI and DeepSeek have live test evidence. The other presets have [mocked HTTP tests](../tests/test_providers.py). Model availability and output quality depend on the provider and account. A custom server needs Chat Completions, JSON replies and streaming for desktop Chat. Enter the API root, usually ending in `/v1`. HTTPS is required outside loopback. A custom key belongs to that exact root. For a local server with authentication enabled, use **OpenAI-compatible** and supply its key.
+
+Windows saves keys entered in the app in Credential Manager for your account. Linux keeps them until the window closes. Desktop prefers the app key to the environment. CLI prefers the environment and otherwise checks Windows Credential Manager. In the model dialog, **Remove the saved key** clears only the app entry. Never paste a key into a chat prompt, command, issue or configuration file in this checkout.
+
+The selected service receives the request, relevant chat history and references. Planning and correction can also include workspace paths, reviewed tool help and bounded process output. Direct entry skips the model. [Data handling](security-model.md#data-handling-and-audit)
 
 ## Desktop
 
@@ -44,13 +80,13 @@ python -m pip install ".[bundle]"
 python scripts/build_desktop.py
 ```
 
-The build writes the desktop archive to `dist/`. Windows application control can block an unsigned development build at launch. For distribution, use a publisher certificate trusted by the target policy, with its private key accessible in the current user's Personal store. Supply the issuer's Authenticode timestamp URL.
+The build extracts the archive, opens a temporary offscreen window and checks the Chat controls. It writes a versioned archive and a matching `.sha256` file to `dist/`. Use `--output DIR` to choose another folder. Windows application control can block an unsigned build. For distribution, use a publisher certificate trusted by the target policy, with the private key in the current user's Personal store. Supply the issuer's Authenticode timestamp URL.
 
 ```powershell
 python scripts/build_desktop.py --sign-windows $publisherThumbprint $timestampUrl
 ```
 
-This creates `dist/ShellAgent-windows-signed.zip` after verifying the bundled executable, native libraries, extensions and PowerShell script. Existing valid vendor signatures are preserved. Check launch with the target Windows application-control policy before release. [Microsoft signing guide](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control)
+This creates `dist/ShellAgent-<version>-windows-signed.zip` after verifying the bundled executable, native libraries, extensions and PowerShell script. Existing valid vendor signatures are preserved. Check launch with the target Windows application-control policy before release. [Microsoft signing guide](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control)
 
 To run from source, install the desktop extra and launch from the intended workspace.
 
@@ -67,7 +103,7 @@ sudo apt install libegl1 libgl1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 li
 
 If Chinese text appears as empty squares, install a Chinese font such as `fonts-noto-cjk` and reopen the app.
 
-Use **DeepSeek key** to enter a key for Chat and Tasks. Windows saves it in Credential Manager for the current user. Linux keeps it for the open window. Both platforms also read `DEEPSEEK_API_KEY` at launch and prefer any key entered in the app. The status indicates whether a key is configured. **Check sandbox** reports whether the local isolation preflight passes and shows the reason when it fails. A fresh check also runs before any isolated execution.
+The header shows the configured model or **Add API key**. **Check sandbox** reports whether local isolation is available and gives a reason if the check fails. The app checks again before an isolated launch.
 
 Use **Change workspace** beside the current path to choose a different working directory after the active run finishes or is cancelled. The new workspace applies to new runs. Run history retains the directory each run used. Chat previews and task offers need a fresh request after switching.
 
@@ -78,7 +114,7 @@ Choose **Light** or **Dark** in the window header. The desktop follows the syste
 - **Task review** opens from Chat. The first step appears in **Review & output** with its exact command or operation, scope and approval controls. Later steps use observed results and require separate approval. Review & output shows the result and verification status. Workspace file queries show a table with a **Show raw output** option. Enter a requested clarification in the review panel to continue the same run. The task view also lets you change expected results or permission settings and plan again.
 - Ask for a command in Chat. **Copy** copies the whole command, including quoted arguments. **Edit** opens a wrapped, editable preview. **Review changes** and **Review latest command** both start a local review. Neither runs the command.
 - After a preview, “run it” or “现在帮我执行” offers **Review plan** for that exact pending command. A new request to inspect local data offers a task based on the new message. Each action still requires approval.
-- **Commands** accepts a line such as `git status --short`. Quote paths and arguments containing spaces. The review shows the resolved executable and literal argument list. For pipes or redirects, explicitly invoke PowerShell or Bash and pass the quoted script. Direct commands work without a model key.
+- **Commands** accepts one line like `git status --short`. Quote paths containing spaces. To enter a cmdlet, pipeline or redirect, select **Run this line through PowerShell** on Windows or **Run this line through Bash** on Linux. The review includes the interpreter and the complete script. Leave this option off to pass literal arguments directly.
 
 Run history shows a question excerpt for linked chat turns, operation names for planned tasks, and the executable for commands. Hover over a row to see its summary, recorded time and run ID. The selected row shows its review or available output in the right panel. When verification fails, the reason appears above the output so it stays visible while scrolling. Older rows with no saved operation or linked question show the recorded time. Select a finished run and choose **Remove run** to remove it and its steps from desktop history. The CLI audit history and chat conversation remain available.
 
@@ -86,7 +122,7 @@ Select a step to inspect its output or select the task for the combined log. Sta
 
 One command, task or chat request can be active per window. Drafts and permissions stay with their session. In another session, **Return to run** takes you back to the active session before you approve, decline or cancel. Raw command output stays in the open window. After restart, the redacted audit retains the status and recorded exit code.
 
-Each tab offers one permission mode. **Default** selects the local policy or a private workspace copy. **Require workspace copy** and **Read-only sandbox** require OS isolation. **Use current account permissions** opts into host access. In Task review, stepwise review is a separate setting.
+Each tab has one active permission mode. **Default** chooses a restricted operation or a private project copy. **Workspace** and **Read-only** require isolation. **Host** opts into current-account access. In Task review, step-by-step planning is independent of permissions.
 
 ## Reviewing workspace file queries
 
@@ -104,7 +140,11 @@ Each query previews the directory, selected entries, requested operation and lim
 
 ## Running other programs
 
-In default mode, `run`, structured `task` commands, and the desktop **Commands** and **Task review** views send eligible general commands to the OS sandbox for review. The preview shows the actual program, arguments, guest working directory, workspace source, and enforced limits. If the sandbox or requested executable is unavailable, the command stops before approval.
+**Default** can review local Git status, version, branch, revision, tracked paths, limited history and diffs. History reads support up to 100 entries. Use the repository root and literal paths after `--`. Check the exact launch command. Shell Agent may add Git flags to suppress index writes, hooks such as the file monitor, or external diff helpers. Restricted reads stop on linked worktrees and incompatible repository configuration. [Supported Git arguments](../src/shell_agent/readonly_git.py)
+
+Other eligible programs run on a private workspace copy. If the command needs actual host data or the installed program is unavailable in the guest, **Review on host** opens a separate approval for this command only. In a terminal type `host` to see that approval. A plain `y` at the permission prompt does not opt in. If the requested isolation backend is unavailable, execution stops.
+
+For direct pipelines use `shell-agent run --shell` with one quoted script. For example, in PowerShell run `shell-agent run --shell 'Get-ChildItem -File | Select-Object Name'`. In Bash use `shell-agent run --shell 'ls -1 | sort'`. Direct execution never treats an ordinary argument as a second command.
 
 Select `--host` for an individual invocation of `run` or `task`. Each proposed command shows the executable, literal arguments, working directory and permission mode before confirmation. Host execution grants the current account's filesystem and network access. The model cannot select this mode.
 
@@ -154,9 +194,9 @@ Select a workspace and use Chat or `shell-agent task --stepwise` in Default mode
 | Selection | What runs |
 | --- | --- |
 | Default | Built-in operations and restricted Git checks keep their own policies. Eligible general commands use a private writable workspace copy. |
-| **Require workspace copy** or `--workspace` | Require the private copy even for commands that could otherwise run locally. Write to relative project paths. |
-| **Read-only sandbox** or `--require-isolation` | Require a read-only project. A named `--sandbox-output` also selects this profile. |
-| **Use current account permissions** or `--host` | Approved commands can immediately modify real files and use the network. |
+| **Workspace** or `--workspace` | Require the private copy even for commands that could otherwise run locally. Write to relative project paths. |
+| **Read-only** or `--require-isolation` | Require a read-only project. A named `--sandbox-output` also selects this profile. |
+| **Host** or `--host` | Approved commands can immediately modify real files and use the network. |
 
 These options apply to `run`, `chat` and `task`. If the requested isolation cannot be enforced, execution stops. Neither sandbox has network access.
 
@@ -225,11 +265,11 @@ Task planning retrieves source-linked procedure sections using the overall reque
 
 For example, `shell-agent task "Show Git status with --short and --branch"` can propose the executable and individual arguments for local review, just like `shell-agent run git status --short --branch`. The planner can also propose other tools. The CLI shows the requested arguments and stops if local policy does not support execution.
 
-Run `shell-agent task --stepwise "Show Git version and then inspect the repository status"` with a DeepSeek key configured. Every action requires review. Answer clarification questions in the same terminal or in the desktop review panel. Enter `/cancel` in the CLI to stop. The task keeps its completed steps, expected results and permission profile.
+Run `shell-agent task --stepwise "Show Git version and then inspect the repository status"` with your chosen provider configured. Every action requires review. Answer clarification questions in the same terminal or in the desktop review panel. Enter `/cancel` in the CLI to stop. The task keeps its completed steps, expected results and permission profile.
 
 ### Correcting a failed command
 
-When a generated task command exits with an error, DeepSeek can explain the failure and suggest revised arguments once. Shell Agent sends the request, program, arguments, working directory, permission profile, exit code and bounded error output. Check the previous error, explanation and new argument list before approving. A shell script is an argument and can change substantially. On Host, check for partial effects first.
+When a generated task command exits with an error, the selected model can explain the failure and suggest revised arguments once. Shell Agent sends the request, program, arguments, working directory, permission profile, exit code and bounded error output. Check the previous error, explanation and new argument list before approving. A shell script is an argument and can change substantially. On Host, check for partial effects first.
 
 The executable, workspace identity, permission profile and declared destination stay fixed. If the selected folder is wrong, change the workspace and start a new task. The app never accepts a correction on your behalf. Declining, cancelling, reaching a timeout or encountering another failure stops the sequence. Failed output cannot satisfy an expected result.
 
@@ -253,7 +293,7 @@ For other tools, name each workspace output and the content you need. For exampl
 
 ## Interactive questions
 
-Set `DEEPSEEK_API_KEY` and run `shell-agent chat`. Ask questions in English or Chinese. Type `/model` to see the configured model and `/exit` to finish. Each question includes up to 12 previous exchanges from the same session. Use `session clear` to erase saved exchanges. Ask for a command to preview a generated Windows PowerShell or Linux Bash command with an explanation. Type `/edit` to enter a replacement locally, or type `/edit git status --short`. Type `/run` to review the latest preview. Chat sends the latest executable and argument list through the same review as direct commands. A terminal shows the program, literal arguments, working directory and permissions. When redirected, command previews retain their JSON format and the captured output streams receive no added headings. Eligible general commands use OS isolation by default. Use `shell-agent chat --host` or the desktop Chat permission option to explicitly allow current-account execution. Each request or review consumes the previous preview.
+Run `shell-agent chat` with your chosen provider. Ask questions in English or Chinese. Type `/model` to see the configured model and `/exit` to finish. Each question includes up to 12 previous exchanges from the same session. Use `session clear` to erase saved exchanges. Ask for a command to preview a generated Windows PowerShell or Linux Bash command with an explanation. Type `/edit` to enter a replacement locally, or type `/edit git status --short`. Type `/run` to review the latest preview. Chat sends the latest executable and argument list through the same review as direct commands. A terminal shows the program, literal arguments, working directory and permissions. When redirected, command previews retain their JSON format and the captured output streams receive no added headings. Eligible general commands use OS isolation by default. Use `shell-agent chat --host` or the desktop Chat permission option to explicitly allow current-account execution. Each request or review consumes the previous preview.
 
 Chat retrieves up to two matching reference notes for the current platform and prints their sources. The bundled JSON corpus covers file enumeration, Git status and Windows TCP listeners. Use `shell-agent chat --no-rag` for comparison. See the [retrieval baseline](chat-rag-baseline.md).
 
@@ -261,13 +301,13 @@ Install the V2 hybrid extra with `python -m pip install -e ".[hybrid]"` and use 
 
 ## Reviewing installed command-line tools
 
-Name the tool in a task and request its installed help when version-specific options matter. For example, use `shell-agent task --host "Use foo to export a JSON report. Inspect its installed export help first."` or select **Use current account permissions** in desktop **Chat** before opening **Review plan**. The task checks the named executable on PATH or at the supplied absolute path. Review its version probe, subcommand help probe, and final command separately.
+Name the tool in a task and request its installed help when version-specific options matter. For example, use `shell-agent task --host "Use foo to export a JSON report. Inspect its installed export help first."` or select **Host** in desktop **Chat** before opening **Review plan**. The task checks the named executable on PATH or at the supplied absolute path. Review its version probe, subcommand help probe, and final command separately.
 
-The tool must support `--version` and the relevant `--help` form, with bounded, readable output. DeepSeek receives that output as reference data. The final review is limited to the inspected executable, subcommand and documented options. The bundled RAG also includes official notes for Windows PowerShell, GNU tools, systemd and Git. Those notes provide general procedures, while local help provides installed-version details.
+The tool must support `--version` and the relevant `--help` form, with bounded, readable output. The selected provider receives that output as reference data. The final review is limited to the inspected executable, subcommand and documented options. The bundled RAG also includes official notes for Windows PowerShell, GNU tools, systemd and Git. Those notes provide general procedures, while local help provides installed-version details.
 
 ## Sessions and history
 
-A fresh installation has an empty session list. Starting work creates a session if needed. `session new` explicitly opens one and prints its ID. DeepSeek names it from the first chat message as part of the reply. Pass an explicit name with `session new TITLE` if desired. The desktop **New session** button opens an unnamed chat immediately. To change the current title, choose **Session options → Rename session**. Manual titles take precedence over automatic titles. Use `session use ID` to switch. Each command displays its starting session, run ID and working directory. Its original terminal controls its approvals and receives its output even if another terminal switches sessions. Use Ctrl+C in that terminal to cancel.
+A fresh installation has an empty session list. Starting work creates a session if needed. `session new` explicitly opens one and prints its ID. The model names it from the first chat message as part of the reply. Pass an explicit name with `session new TITLE` if desired. The desktop **New session** button opens an unnamed chat immediately. To change the current title, choose **Session options → Rename session**. Manual titles take precedence over automatic titles. Use `session use ID` to switch. Each command displays its starting session, run ID and working directory. Its original terminal controls its approvals and receives its output even if another terminal switches sessions. Use Ctrl+C in that terminal to cancel.
 
 `session history` shows task and step IDs, policy reasons, approval decisions, executable identity and exit results. New execution records contain a revision-bound specification digest and an argument count. Exact arguments, scripts and raw output stay in the live execution flow. Legacy SQLite records may still contain earlier output and arguments until the session is cleared. `session clear` removes stored output, proposal details and planner context, retaining operation names, decisions, timestamps and return codes. `session delete ID` also removes the session from the list. Both actions require its runs to finish. Chat transcripts and older JSONL logs have separate retention.
 

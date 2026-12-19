@@ -2,7 +2,7 @@
 
 Shell Agent treats generated commands as untrusted proposals. The local application decides which actions are eligible. The user decides whether to run each eligible action. A correct approval can still authorize a mistaken command.
 
-[Report a vulnerability privately](../SECURITY.md) · [Platform requirements](usage.md#command-sandbox) · [Release evidence](release-dec12.md)
+[Report a vulnerability privately](../SECURITY.md) · [Platform requirements](usage.md#command-sandbox) · [Command checks](field-evaluation.md)
 
 ## Assets and trust boundaries
 
@@ -12,7 +12,7 @@ The trusted components are the local application, operating system, selected iso
 
 ```mermaid
 flowchart TD
-    User["User request"] -->|Natural language| Model["Remote DeepSeek API"]
+    User["User request"] -->|Natural language| Model["Selected model endpoint"]
     Data["References and relevant observations"] --> Model
     Model -->|Untrusted response| Parse["Local schema validation"]
     Parse --> Policy["Local policy and capability checks"]
@@ -38,7 +38,7 @@ flowchart TD
 
 If required isolation is unavailable, launch stops. In the read-only sandbox, an isolated command can stage one new UTF-8 text file up to 256 KiB. Publication requires a successful exit and a second review of the destination, preview, size and SHA-256 digest. Declining this review discards the staged export.
 
-The separate HTTPS fetch operation accepts a user-specified public URL and new workspace filename. It binds the connection to a checked address, rejects redirects and uses separate network and publication decisions. The sandbox network policy does not govern the application's own DeepSeek requests. [Download limits](usage.md#reviewed-workspace-files)
+The separate HTTPS fetch operation accepts a user-specified public URL and new workspace filename. It binds the connection to a checked address, rejects redirects and uses separate network and publication decisions. The sandbox network policy does not govern the application's own model requests. [Download limits](usage.md#reviewed-workspace-files)
 
 By default a general command can edit only a private copy of the selected workspace. A successful exit enables a second review of added, changed and removed paths. Removals require an additional confirmation. The host rechecks the root, sources and reviewed bytes, pins directories, uses exclusive creation and reads back published files. Changes apply individually. Cancellation, conflicts and crashes can leave partial results. See [workspace limits](usage.md#command-sandbox). Host access remains account-wide.
 
@@ -58,9 +58,11 @@ By default a general command can edit only a private copy of the selected worksp
 
 ## Data handling and audit
 
-Natural-language generation sends requests, relevant history and selected context to DeepSeek. Correction requests can include command arguments, the working directory, exit code and bounded stderr without a separate consent prompt. Output is untrusted. The model cannot authorize execution. A corrected script can change effects within the approved scope, so inspect the entire script. Direct commands skip the model. Local help probes execute installed programs and require review.
+Natural-language generation sends requests, relevant history and selected context to the chosen model endpoint. Correction requests can include command arguments, the working directory, exit code and bounded stderr without a separate consent prompt. Output is untrusted. The model cannot authorize execution. A corrected script can change effects within the approved scope, so inspect the entire script. Direct commands skip the model. Local help probes execute installed programs and require review.
 
-SQLite stores session and run state. Approval records include a specification digest and argument count. Chat transcripts and saved output can still contain sensitive data. The local audit is mutable by the account owner. A digest identifies the recorded specification and cannot prove host integrity. See [history and retention](usage.md#sessions-and-history).
+Windows stores app keys in Credential Manager, separately for each provider and custom API root. Linux keeps keys entered in the window in memory. Environment variables for the selected provider can supply credentials. The child process environment excludes provider keys. A Host process still has the current account's privileges. See [provider settings and key precedence](usage.md#model-and-api-key).
+
+SQLite holds session data, run state and audit events. The approval log records a digest and argument count. Transcripts and saved output can contain sensitive data. Anyone who controls the account can alter the database.
 
 ## Risk mapping and evidence
 
