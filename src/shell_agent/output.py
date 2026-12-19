@@ -3,12 +3,12 @@
 from codecs import BOM_UTF8, BOM_UTF16_BE, BOM_UTF16_LE, BOM_UTF32_BE, BOM_UTF32_LE
 
 
-def format_stream(name: str, data: bytes) -> str:
+def format_stream(name: str, data: bytes, *, translate=str) -> str:
     if not data:
         return ""
     title = "Standard output" if name == "stdout" else "Standard error"
     text = decode_output(data)
-    return f"{title} ({name})\n{text}" + ("" if text.endswith("\n") else "\n")
+    return f"{translate(title)} ({name})\n{text}" + ("" if text.endswith("\n") else "\n")
 
 
 def decode_output(data: bytes) -> str:

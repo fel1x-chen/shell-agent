@@ -89,8 +89,10 @@ class State:
         else:
             self.db.commit()
 
-    def sessions(self):
-        return self.db.execute("SELECT * FROM sessions ORDER BY rowid").fetchall()
+    def sessions(self, *, untitled="New session"):
+        return self.db.execute("""SELECT s.id,
+            CASE WHEN u.session IS NULL THEN s.title ELSE ? END AS title, s.active
+            FROM sessions s LEFT JOIN untitled_sessions u ON u.session=s.id ORDER BY s.rowid""", (untitled,)).fetchall()
 
     def active(self):
         return self.db.execute("SELECT * FROM sessions WHERE active=1").fetchone()

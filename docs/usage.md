@@ -103,11 +103,13 @@ sudo apt install libegl1 libgl1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 li
 
 If Chinese text appears as empty squares, install a Chinese font such as `fonts-noto-cjk` and reopen the app.
 
-The header shows the configured model or **Add API key**. **Check sandbox** reports whether local isolation is available and gives a reason if the check fails. The app checks again before an isolated launch.
+Start in **Chat**. An empty session includes a [quick start](images/desktop-start-zh.png) with three example requests and a direct Git command. Select one to fill the input. You can edit it before sending or reviewing it. **New session** opens the guide again.
+
+The header shows the configured model or **Add API key**. Select **Model** to configure the service. **Check sandbox** tests local isolation. Hover over the status for details. The app checks again before an isolated launch.
 
 Use **Change workspace** beside the current path to choose a different working directory after the active run finishes or is cancelled. The new workspace applies to new runs. Run history retains the directory each run used. Chat previews and task offers need a fresh request after switching.
 
-Choose **Light** or **Dark** in the window header. The desktop follows the system color preference on first launch and remembers your selection afterward.
+Choose **Light** or **Dark** in the header. Use **中文** or **English** in the sidebar to switch languages. The first launch follows the system theme and uses Simplified Chinese on Chinese systems or English elsewhere. The app remembers both choices. Switching languages leaves command text, program output and pending approvals intact.
 
 - **Chat** is the default. Ask a question for a streamed reply, or ask Shell Agent to do something in the workspace. An operation request shows **Review plan** in the conversation and a **Ready to review** task offer in the history. Select it to open **Task review** and start planning. The run stays in the originating session.
 - Ask Chat to compare two workspace directories by filename stem, check missing or empty environment keys, or preview files older than a specified age. Comparisons show both inputs for approval. Environment comparisons return key names only. A read-only date preview shows the matching regular files directly in the selected directory and their combined size.
@@ -116,7 +118,13 @@ Choose **Light** or **Dark** in the window header. The desktop follows the syste
 - After a preview, “run it” or “现在帮我执行” offers **Review plan** for that exact pending command. A new request to inspect local data offers a task based on the new message. Each action still requires approval.
 - **Commands** accepts one line like `git status --short`. Quote paths containing spaces. To enter a cmdlet, pipeline or redirect, select **Run this line through PowerShell** on Windows or **Run this line through Bash** on Linux. The review includes the interpreter and the complete script. Leave this option off to pass literal arguments directly.
 
-Run history shows a question excerpt for linked chat turns, operation names for planned tasks, and the executable for commands. Hover over a row to see its summary, recorded time and run ID. The selected row shows its review or available output in the right panel. When verification fails, the reason appears above the output so it stays visible while scrolling. Older rows with no saved operation or linked question show the recorded time. Select a finished run and choose **Remove run** to remove it and its steps from desktop history. The CLI audit history and chat conversation remain available.
+### Reading a result
+
+When the run ends, [Chat shows a short result](images/desktop-result-zh.png) in the original session. If you switched to another view or session, it stays open. **View run details** selects the matching record on the right. It does not launch the command again. Hover over either column for the full title, workspace, timestamp and run ID.
+
+An exit code of 0 means the command finished normally. **Executed** means there was no independent check of the task goal. **Files Produced** confirms file creation without fully checking the content. A failed verification shows the missing result even when the command exited normally.
+
+Chat shows up to 12 recent result cards while the window is open. The app builds them from observed output and file checks. This adds no model request or model-visible chat turn. [Planning and correction](#model-and-api-key) can still send relevant output to the selected service. **Remove run** hides the record, its steps and its card from the desktop. The CLI audit and the conversation remain available.
 
 Select a step to inspect its output or select the task for the combined log. Standard output and standard error have separate headings. On timeout or cancellation, inspect any partial changes before starting again. If isolation fails, use **Check sandbox** to diagnose it. The app will not silently switch to host permissions.
 
@@ -185,9 +193,10 @@ Select a workspace and use Chat or `shell-agent task --stepwise` in Default mode
    1,second,10
    ```
 
-2. In Chat ask: **从 orders.csv 中依次选取 value 和 id 两列，保存为 summary.csv。** Select **Review plan**. Verify the source, column order and destination. Approve the read, then decline publication. The workspace should still contain only the original file.
-3. Submit the same request again and approve both reviews. Open `summary.csv`. The header should be `value,id`; the data rows should be `"a,b",2` and `10,1` in that order. The original file should be unchanged.
-4. Repeat with the same destination. Confirm the existing file is preserved. Use Run history to identify which review or check stopped the request.
+2. In an empty Chat, select the direct `git --version` example. Check that it only fills the command field. Select **Review command**, [inspect the access request](images/desktop-review-zh.png) and decline. Check the result in Chat. Reopen **Commands**, review the same line and approve once. Compare the version in Chat with **View run details**.
+3. With a model configured, ask **从 orders.csv 中依次选取 value 和 id 两列，保存为 summary.csv。** Select **Review plan**. Verify the source, column order and destination. Approve the read, then decline saving. Check the card and confirm the workspace still contains only the original file.
+4. Submit the same request again and approve both reviews. Compare the filename and row count in Chat with `summary.csv`. The header should be `value,id`. The rows should be `"a,b",2` and `10,1` in that order. The original file should be unchanged.
+5. Repeat with the same destination. Confirm the existing file is preserved. Use **View run details** to identify which review or check stopped the request.
 
 ## Command sandbox
 

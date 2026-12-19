@@ -24,7 +24,7 @@ def chat_chunk(content=None, *, finish_reason=None):
 class DesktopTests(unittest.TestCase):
     def setUp(self):
         try:
-            from shell_agent.desktop import Desktop, QApplication
+            from shell_agent.desktop import Desktop, QApplication, QSettings
         except ModuleNotFoundError as error:
             if error.name != "PySide6":
                 raise
@@ -38,6 +38,9 @@ class DesktopTests(unittest.TestCase):
         stack.enter_context(patch.dict(os.environ, {"LOCALAPPDATA": folder, "XDG_STATE_HOME": folder}))
         self.folder = Path(folder).resolve()
         self.state = State()
+        settings = QSettings(str(self.state.folder / "desktop.ini"), QSettings.Format.IniFormat)
+        settings.setValue("language", "en")
+        settings.sync()
         self.addCleanup(self.state.db.close)
         self.original = self.state.manage("new", "Original")
         self.other = self.state.manage("new", "Other")
@@ -71,6 +74,121 @@ class DesktopTests(unittest.TestCase):
 
     def wait_done(self):
         self.until(lambda: self.ui.worker is None)
+
+    def click_chat_link(self, caption):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtGui import QTextCursor
+
+        view = self.ui.chat_output
+        cursor = view.document().find(caption)
+        self.assertFalse(cursor.isNull(), caption)
+        cursor.setPosition(cursor.selectionStart())
+        cursor.movePosition(QTextCursor.MoveOperation.NextCharacter)
+        view.setTextCursor(cursor)
+        view.ensureCursorVisible()
+        self.app.processEvents()
+        point = view.cursorRect(cursor).center()
+        self.assertTrue(view.anchorAt(point))
+        QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=point)
+
+    def test_first_use_links_only_fill_drafts_and_explain_data_and_approval(self):
+        from shell_agent.desktop import EXAMPLES, QFileDialog
+
+        ui = self.ui
+        ui.language_button.click()
+        ui.resize(920, 630)
+        ui.new_session()
+        self.app.processEvents()
+        self.assertEqual(ui.session_title.text(), "新建会话")
+        self.assertIn("相关文件名", ui.chat_output.toPlainText())
+        self.assertIn("命令输出", ui.chat_output.toPlainText())
+        self.assertIn("批准一次", ui.review_guide.toPlainText())
+        self.assertEqual(ui.chat_output.verticalScrollBar().value(), 0)
+        with patch("shell_agent.chat.OpenAI") as provider, patch.object(ui, "start_job") as submit:
+            with patch.object(QFileDialog, "getExistingDirectory", return_value="") as choose:
+                self.click_chat_link("更换工作区")
+                choose.assert_called_once()
+            with patch.object(ui, "configure_model") as settings:
+                self.click_chat_link("选择模型")
+                settings.assert_called_once()
+            for prompt in EXAMPLES.values():
+                self.click_chat_link(ui.t(prompt))
+                self.assertEqual(ui.question.text(), ui.t(prompt))
+            ui.question.setText("保留这条草稿")
+            self.click_chat_link("解释 git status")
+            self.assertEqual(ui.question.text(), "保留这条草稿")
+            self.click_chat_link("直接输入 git --version")
+            self.assertEqual(ui.command_line.text(), "git --version")
+            self.assertEqual(ui.tabs.currentIndex(), 2)
+            submit.assert_not_called()
+            provider.assert_not_called()
+        self.assertEqual(self.state.history(ui.session), [])
+
+    def test_language_switch_preserves_drafts_and_pending_approval(self):
+        from shell_agent.desktop import Desktop, PermissionMode, QLabel, ModelDialog
+
+        ui = self.ui
+        ui.question.setText("Send")
+        ui.command_line.setText("git --version")
+        ui.submit_button.click()
+        self.wait_review()
+        original = ui.pending
+        ui.language_button.click()
+        self.assertEqual(ui.tabs.tabText(0), "对话")
+        self.assertEqual(ui.question.text(), "Send")
+        self.assertEqual(ui.pending, original)
+        self.assertEqual(ui.approve.text(), "批准一次")
+        self.assertIn("读取本机 Git 版本", ui.review_permissions.text())
+        self.assertIn("执行目录", ui.review_preview.toPlainText())
+        self.assertEqual(ui.timeline.currentItem().text(1), "等待批准")
+        self.assertNotIn("launch_requested", str(self.state.history(ui.session)))
+        ui.approve.click()
+        self.wait_done()
+        self.assertIn("命令已执行", ui.chat_output.toPlainText())
+        self.assertIn("标准输出 (stdout)", ui.output.toPlainText())
+        self.assertIn("退出码 0", ui.output.toPlainText())
+        self.assertIn("git version", ui.chat_output.toPlainText())
+        self.assertIn("查看运行详情", ui.chat_output.toPlainText())
+        for mode, expected in ((PermissionMode.WORKSPACE, "写回"), (PermissionMode.ISOLATED, "不能联网"),
+                               (PermissionMode.HOST, "删除"), (PermissionMode.DEFAULT, "读写")):
+            ui.chat_permissions.button(mode).click()
+            self.assertIn(expected, ui.chat_permissions.parent().findChild(QLabel).text())
+        dialog = ModelDialog(ui)
+        self.assertEqual(dialog.windowTitle(), "模型设置")
+        self.assertIn("密钥", dialog.key.placeholderText())
+        dialog.close()
+        second = Desktop(self.folder, self.state)
+        try:
+            self.assertEqual(second.send_button.text(), "发送")
+            self.assertNotIn("git version", second.chat_output.toPlainText())
+            self.until(lambda: second.probe_button.isEnabled())
+        finally:
+            second.close()
+        ui.language_button.click()
+        self.assertEqual(ui.send_button.text(), "Send")
+        self.assertIn("View run details", ui.chat_output.toPlainText())
+        self.assertIn("Standard output (stdout)", ui.output.toPlainText())
+
+    def test_history_hover_keeps_complete_escaped_titles_and_compact_layout(self):
+        ui = self.ui
+        title = "检查 " + "very long folder name " * 15 + "<last path>"
+        run = self.state.start(self.folder, session_id=ui.session, kind="chat")
+        self.state.save_chat_turn(ui.session, title, json.dumps({"explanation": "OK"}), run_id=run.id)
+        run.transition("planning", "completed", "chat_closed", done=True)
+        ui.resize(920, 630)
+        for theme in ("light", "dark"):
+            ui.language_button.click()
+            ui.theme_buttons[theme].click()
+            self.app.processEvents()
+            item = ui.timeline.currentItem()
+            self.assertTrue(item.text(0).endswith(title))
+            self.assertIn("&lt;last path&gt;", item.toolTip(0))
+            self.assertEqual(item.toolTip(0), item.toolTip(1))
+            self.assertEqual(ui.review_context.toolTip(), item.toolTip(0))
+            self.assertLess(ui.timeline.geometry().bottom(), ui.review_title.y())
+            self.assertLess(ui.review_context.height(), ui.review_context.fontMetrics().height() * 2)
+            self.assertEqual(ui.chat_output.horizontalScrollBar().maximum(), 0)
 
     def test_setup_shows_missing_isolation_and_accepts_key_without_restart(self):
         from shell_agent.desktop import ModelDialog
@@ -263,12 +381,15 @@ class DesktopTests(unittest.TestCase):
         self.assertFalse(ui.output.isVisible())
         ui.approve.click()
         self.wait_done()
+        self.assertEqual(ui.tabs.currentIndex(), 0)
         self.assertTrue(ui.output.isVisible())
         for theme in ("dark", "light"):
             ui.theme_buttons[theme].click()
             self.app.processEvents()
             self.assertLess(ui.timeline.geometry().bottom(), ui.review_title.y())
             self.assertIn("exited with code 7", ui.run_failure.text())
+            self.assertIn("exited with code 7", ui.chat_output.toPlainText())
+            self.assertIn("UTF-8 错误输出", ui.chat_output.toPlainText())
             self.assertIn("Check", ui.run_failure.text())
             shown = ui.output.toPlainText()
             self.assertIn("Standard output (stdout)\n" + help_text, shown)
@@ -410,11 +531,49 @@ class DesktopTests(unittest.TestCase):
             self.wait_review()
             self.assertIn("sample.txt", ui.review_preview.toPlainText())
             self.assertIn("+<sample>", ui.review_preview.toPlainText())
+            ui.language_button.click()
+            self.assertIn("本机工作区", ui.review_permissions.text())
+            self.assertIn("写回工作区", ui.review_title.text())
+            ui.language_button.click()
             ui.decline.click()
             self.wait_done()
             self.assertEqual(launch.call_count, 1)
         self.assertFalse((self.folder / "sample.txt").exists())
         self.assertIn("Discarded", ui.output.toPlainText())
+        self.assertIn("private copy discarded", ui.chat_output.toPlainText())
+        self.assertNotIn("changes applied", ui.chat_output.toPlainText())
+
+    def test_chat_reports_export_only_after_the_file_is_saved(self):
+        from shell_agent.execution import ProcessResult
+        from shell_agent.tasks import sandbox_backend
+
+        ui = self.ui
+        ui.language_button.click()
+        ui.command_line.setText("powershell" if os.name == "nt" else "true")
+        ui.command_output.setText("example.txt")
+        info = self.folder.stat()
+        backend = sandbox_backend()(self.folder, (info.st_dev, info.st_ino), Path("unused"))
+        result = ProcessResult(0, b"", b"", 0.1, False, artifact=b"example")
+        target = self.folder / "example.txt"
+        with patch("shell_agent.tasks.prepare_isolation", return_value=backend), \
+                patch("shell_agent.tasks.execute", return_value=(result, "exited")) as launch:
+            for save in (False, True):
+                ui.submit_button.click()
+                self.wait_review()
+                ui.approve.click()
+                self.wait_review()
+                self.assertFalse(target.exists())
+                self.assertNotIn("已保存 example.txt", ui.chat_output.toPlainText())
+                (ui.approve if save else ui.decline).click()
+                self.wait_done()
+                self.assertEqual(target.exists(), save)
+                self.assertEqual("已保存 example.txt" in ui.chat_output.toPlainText(), save)
+            ui.submit_button.click()
+            self.wait_done()
+            self.assertIn("导出目标已存在", ui.chat_output.toPlainText())
+            self.assertEqual(ui.chat_output.toPlainText().count("已保存 example.txt"), 1)
+            self.assertEqual(launch.call_count, 2)
+            self.assertEqual(target.read_bytes(), b"example")
 
     def test_script_entry_is_explicit_and_reverts_with_the_session(self):
         from shell_agent.command_input import shell_command
@@ -576,8 +735,8 @@ class DesktopTests(unittest.TestCase):
             self.state.remove_desktop_run(self.original, task.id)
 
         task.transition("planning", "completed", "fixture", done=True)
-        ui.live[step.id] = "Private step output."
-        ui.live[task.id] = "Combined output."
+        ui.live[step.id] = ["Private step output."]
+        ui.live[task.id] = ["Combined output."]
         ui.refresh()
         self.assertTrue(ui.remove_run_button.isEnabled())
         with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No):
@@ -721,12 +880,16 @@ class DesktopTests(unittest.TestCase):
         ui.approve.click()
         self.wait_done()
         self.assertIn("git version", ui.output.toPlainText())
+        self.assertIn("git version", ui.chat_output.toPlainText())
+        self.assertIn("View run details", ui.chat_output.toPlainText())
+        self.assertEqual(len(self.state.chat_turns(self.other)), 2)
         from shell_agent.desktop import QMessageBox
         with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
             ui.forget_session("clear")
             self.assertEqual(self.state.chat_turns(self.other), [])
             self.assertEqual(self.state.chat_run_questions(self.other), {})
             self.assertNotIn("git version", ui.output.toPlainText())
+            self.assertNotIn("git version", ui.chat_output.toPlainText())
             ui.forget_session("delete")
         self.assertEqual(ui.session, self.original)
 
@@ -801,6 +964,13 @@ class DesktopTests(unittest.TestCase):
             self.assertIn("Git and the file were inspected.", ui.output.toPlainText())
             self.assertIn("verified fixture line", ui.output.toPlainText())
             self.assertEqual(ui.timeline.topLevelItem(0).text(1), "Executed")
+            self.assertEqual(ui.tabs.currentIndex(), 0)
+            self.assertIn("goal not independently verified", ui.chat_output.toPlainText())
+            self.assertIn("verified fixture line", ui.chat_output.toPlainText())
+            self.assertEqual(ui.chat_output.toPlainText().count("verified fixture line"), 1)
+            self.assertNotIn('"results"', ui.chat_output.toPlainText())
+            self.assertIn("git version", ui.chat_output.toPlainText())
+            self.assertNotIn("verified fixture line", str([dict(row) for row in self.state.chat_turns(self.original)]))
             self.assertEqual(planner.call_count, 3)
             ui.review_plan_button.click()
             self.assertIsNone(ui.worker)
@@ -837,6 +1007,74 @@ class DesktopTests(unittest.TestCase):
             self.wait_done()
         self.assertEqual(destination.read_bytes(), b'value,id\r\n"a,b",2\r\n10,1\r\n')
         self.assertEqual(source.read_bytes(), original)
+        self.assertIn("Saved summary.csv · 2 rows", ui.chat_output.toPlainText())
+
+    def test_verified_report_and_archive_show_both_names_and_counts(self):
+        from shell_agent.planner import CompletionCriteria, TaskPlan
+
+        ui = self.ui
+        ui.language_button.click()
+        ui.request.setPlainText("Export the TCP listeners to ports.json, then archive the last 24 hours of logs as logs.zip.")
+        (self.folder / "service.log").write_text("sample")
+        snapshot = {"observed_at": "2026-12-08T00:00:00+00:00", "partial": False, "listeners": []}
+        plans = [TaskPlan(operation="listeners", filename="ports.json",
+                          criteria=CompletionCriteria(operations=["listeners"], report="ports.json")),
+                 TaskPlan(operation="log_archive", filename="logs.zip", hours=24)]
+        with patch("shell_agent.tasks.snapshot", return_value=snapshot), patch(
+            "shell_agent.planner.plan_task", side_effect=plans
+        ):
+            ui.task_button.click()
+            for caption in ("查看本机 TCP", "保存这份 TCP", "打包为 ZIP"):
+                self.wait_review()
+                self.assertIn(caption, ui.review_title.text())
+                self.assertNotIn("任务结果已核验", ui.chat_output.toPlainText())
+                ui.approve.click()
+            self.wait_done()
+        result = ui.chat_output.toPlainText()
+        self.assertIn("任务结果已核验", result)
+        self.assertIn("0 条 TCP 监听记录", result)
+        self.assertIn("已保存 ports.json", result)
+        self.assertIn("已保存 logs.zip，包含 1 个日志文件", result)
+        self.assertNotIn("observed_at", result)
+        self.assertEqual(json.loads((self.folder / "ports.json").read_text()), snapshot)
+        self.assertTrue((self.folder / "logs.zip").is_file())
+
+    def test_result_link_opens_only_the_original_run_without_replaying_output(self):
+        from PySide6.QtCore import QUrl
+        from shell_agent.desktop import QMessageBox, PermissionMode
+
+        ui = self.ui
+        text = '<a href="run:other">test output</a>'
+        ui.command_permissions.button(PermissionMode.HOST).click()
+        ui.command_line.setText(shlex.join([sys.executable, "-c", f"print({text!r})"]))
+        ui.submit_button.click()
+        self.wait_review()
+        ui.approve.click()
+        self.wait_done()
+        run_id = ui.run_id
+        self.assertIn(text, ui.chat_output.toPlainText())
+        self.assertNotIn('href="run:other"', ui.chat_output.toHtml())
+        self.assertIn(f'href="run:{run_id}"', ui.chat_output.toHtml())
+        ui.session_list.setCurrentRow(1)
+        ui.chat_output.anchorClicked.emit(QUrl("run:" + run_id))
+        self.assertIsNone(ui.timeline.currentItem())
+        self.assertNotIn(text, ui.chat_output.toPlainText())
+        ui.session_list.setCurrentRow(0)
+        ui.command_line.setText("git --version")
+        ui.submit_button.click()
+        self.wait_review()
+        ui.decline.click()
+        self.wait_done()
+        self.assertIn("Review declined", ui.chat_output.toPlainText())
+        self.click_chat_link("View run details")
+        self.assertIn(text, ui.output.toPlainText())
+        self.assertFalse(ui.approve.isEnabled())
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+            ui.remove_run_button.click()
+        self.assertNotIn(text, ui.chat_output.toPlainText())
+        self.assertNotIn(run_id, ui.stream_previews)
+        self.assertEqual(len(self.state.history(self.original)), 2)
+        self.assertEqual(self.state.chat_turns(self.original), [])
 
     def test_new_chat_turn_expires_an_unopened_task_offer(self):
 
@@ -1213,6 +1451,8 @@ class DesktopTests(unittest.TestCase):
             self.wait_done()
         self.assertTrue(ui.run_failure.isVisible())
         self.assertIn("task result could not be verified", ui.run_failure.text())
+        self.assertIn("task result could not be verified", ui.chat_output.toPlainText())
+        self.assertNotIn("Task verified", ui.chat_output.toPlainText())
         self.assertIn("Query workspace files", ui.run_failure.text())
         self.assertIn("git version", ui.output.toPlainText())
         self.assertIn("Exit 0", ui.output.toPlainText())

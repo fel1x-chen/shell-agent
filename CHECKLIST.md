@@ -2,7 +2,17 @@
 
 ## Current priority
 
-**Owner acceptance.** Try the [release candidate](docs/release-rc1.md) using the [desktop walkthrough](docs/usage.md#five-minute-desktop-acceptance). [Generation and review results](docs/field-evaluation.md) distinguish model errors from unavailable permissions.
+**Owner walkthrough.** Try the [updated desktop](docs/usage.md#five-minute-desktop-acceptance) and complete the [remaining acceptance checks](#previous-candidate-and-outstanding-acceptance).
+
+### Desktop feedback since the [release candidate](docs/release-rc1.md)
+
+- [x] Show the actual command or task result in the originating conversation with a link to its run. Check output, refusals, failed verification and session changes without sending results to the model. [Desktop tests](tests/test_desktop.py)
+- [x] Provide consistent Chinese desktop controls, permission explanations and next steps. Preserve English, explicit Host selection, one-time approval and separate file review. [Desktop tests](tests/test_desktop.py)
+- [x] Improve type size, contrast and full history labels. Inspect both themes and compact layouts with long Chinese and English text. [Desktop tests](tests/test_desktop.py)
+- [x] Explain the workspace and model data on first use. Provide examples that fill the input without sending or running anything. [Desktop tests](tests/test_desktop.py)
+- [x] Recheck temporary Git initialization after a Windows test restores empty environment values. [CLI test](tests/test_cli.py)
+- [x] Distinguish a declined export, an actual save and a filename conflict in Chat. [Desktop tests](tests/test_desktop.py)
+- [x] Verify the updated desktop and packaged builds on Windows and Linux and refresh the walkthrough. [Walkthrough](docs/usage.md#five-minute-desktop-acceptance) · [Result](docs/images/desktop-result-zh.png)
 
 Work through the six milestones in order. Link passing evidence before checking an item. The [user guide](docs/usage.md) covers shipped behavior. The [architecture](docs/project-overview.md) defines scope and deferred features.
 

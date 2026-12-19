@@ -1,5 +1,13 @@
 # Release work log
 
+## 2026-12-20
+
+- Windows passed 240 of 242 tests with two Linux-only skips. The offline Linux container passed 230 with 12 platform or isolation skips. All 45 desktop tests passed on each system after the final wording change. On Windows, selecting **View run details** reopened the original Git result without another launch.
+- Both desktop bundles passed extraction, launch and SHA-256 checks. `README.md` and `docs/usage.md` link native Windows screenshots in `docs/images/`. The four startup examples fill drafts without contacting a model.
+- `tests/test_cli.py` initializes Git with the same environment as the command under test. Windows lost empty Git configuration values while restoring the parent environment. All 15 CLI cases passed on retest.
+- `src/shell_agent/desktop_text.py` provides Chinese controls and guidance. `desktop.py` saves the language in `desktop.ini`. `state.py` distinguishes untitled sessions from custom titles. `desktop_theme.py` improves contrast and font size. Scrollable forms fixed clipped permissions at 920 × 630.
+- `src/shell_agent/{desktop,output,tasks}.py` show local result cards and link to the original run. Only an observed save earns a saved-file label. Output stays separate from model history. `tests/test_desktop.py` covers refusal, publication conflicts, failed checks and switching sessions or languages during review.
+
 ## 2026-12-19
 
 - `e9d2660` passed [four GitHub jobs](https://github.com/fel1x-chen/shell-agent/actions/runs/50507194942). Both 3.13 jobs launched the extracted desktop and uploaded its archive and checksum. Local native suites passed 234/236 on Windows and 230/236 on Linux with platform skips. `docs/release-rc1.md` records both clean installs, Git checks and SHA-256 values. `CHECKLIST.md` leaves the walkthrough, signing and key rotation to the owner.

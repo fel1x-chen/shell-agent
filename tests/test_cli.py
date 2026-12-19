@@ -201,7 +201,7 @@ class CliTests(unittest.TestCase):
                 self.assertNotIn("Run once?", result.stdout)
 
     def test_offline_status_in_repository(self):
-        subprocess.run(["git", "init", "-q"], cwd=self.workspace, check=True)
+        subprocess.run(["git", "init", "-q"], cwd=self.workspace, env=self.env, check=True)
         # A direct command must work even with a configured but unreachable provider.
         self.env.update(DEEPSEEK_API_KEY="unusable", HTTPS_PROXY="http://127.0.0.1:1")
         guard = self.root / "import-guard"

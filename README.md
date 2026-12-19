@@ -37,7 +37,9 @@ python -m pip install ".[desktop]"
 shell-agent desktop
 ```
 
-Open **Model** to choose DeepSeek, OpenAI, a local server or [another provider](docs/usage.md#model-and-api-key). The selected provider receives prompts and relevant context. Already know the command? **Commands** and `shell-agent run` skip the model entirely.
+Open **Model** to choose DeepSeek, OpenAI, a local server or [another provider](docs/usage.md#model-and-api-key). The selected provider receives prompts and relevant context. **Commands** and `shell-agent run` skip the model entirely.
+
+The desktop supports English and Simplified Chinese. [Try a starter example](docs/images/desktop-start-zh.png), [review the command and permissions](docs/images/desktop-review-zh.png), then [check the result in Chat](docs/usage.md#reading-a-result).
 
 With the virtual environment active, try these CLI examples.
 

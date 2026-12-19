@@ -13,17 +13,18 @@ import sys
 from threading import Event, Thread
 from time import monotonic
 
-from PySide6.QtCore import QSettings, QSignalBlocker, QTimer, Qt
+from PySide6.QtCore import QLibraryInfo, QLocale, QSettings, QSignalBlocker, QTimer, Qt, QTranslator
 from PySide6.QtGui import QFontDatabase, QIcon, QPainter, QTextCursor, QTextOption
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
+    QAbstractButton, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
-    QSizePolicy, QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QScrollArea, QSizePolicy, QSplitter, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from .command_input import CommandEdit, display_command, format_command, parse_command_line, shell_command
+from .desktop_text import ZH, chinese, chinese_notice
 from .desktop_theme import STYLE, THEMES, widget_palette
-from .output import format_stream
+from .output import decode_output, format_stream
 from .providers import CREDENTIAL_ERRORS, PROVIDERS, provider_error, select_model
 from .sandbox import IsolationUnavailable
 from .state import State
@@ -39,15 +40,16 @@ if os.name == "nt":
 class HeaderLabel(QLabel):
     """Keep the full title or path accessible without crowding out the approval pane."""
 
-    def __init__(self, name):
+    def __init__(self, name, elide=Qt.TextElideMode.ElideMiddle):
         super().__init__()
+        self.elide = elide
         self.setObjectName(name)
         self.setTextFormat(Qt.TextFormat.PlainText)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
 
     def paintEvent(self, event):
         rect = self.contentsRect()
-        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideMiddle, rect.width())
+        text = self.fontMetrics().elidedText(self.text(), self.elide, rect.width())
         painter = QPainter(self)
         painter.setPen(self.palette().color(self.foregroundRole()))
         painter.drawText(rect, self.alignment(), text)
@@ -69,20 +71,53 @@ def button(text, callback, *, primary=False):
     return widget
 
 
-def page(notebook, title):
+def page(notebook, title, *, scrollable=False):
     widget = QWidget()
     widget.setObjectName("page")
     layout = QVBoxLayout(widget)
-    layout.setContentsMargins(18, 16, 18, 16)
-    layout.setSpacing(10)
-    notebook.addTab(widget, title)
+    layout.setContentsMargins(14, 12, 14, 12)
+    layout.setSpacing(8)
+    if scrollable:
+        scroll = QScrollArea()
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(widget)
+        notebook.addTab(scroll, title)
+    else:
+        notebook.addTab(widget, title)
     return layout
+
+
+def language(settings):
+    default = "zh" if QLocale.system().language() == QLocale.Language.Chinese else "en"
+    return settings.value("language", default, type=str)
+
+
+def form_texts(form):
+    """Capture the fixed, English form labels before loading session or command data."""
+    for widget in form.findChildren(QWidget):
+        if isinstance(widget, (QAbstractButton, QLabel)):
+            if widget.text() in ZH:
+                yield widget.setText, widget.text()
+        elif isinstance(widget, QGroupBox):
+            yield widget.setTitle, widget.title()
+        elif isinstance(widget, (QLineEdit, QPlainTextEdit, QTextBrowser)) and widget.placeholderText() in ZH:
+            yield widget.setPlaceholderText, widget.placeholderText()
+        if widget.toolTip() in ZH:
+            yield widget.setToolTip, widget.toolTip()
+        if widget.accessibleName() in ZH:
+            yield widget.setAccessibleName, widget.accessibleName()
+        if isinstance(widget, QMenu):
+            for action in widget.actions():
+                if action.text() in ZH:
+                    yield action.setText, action.text()
 
 
 class ModelDialog(QDialog):
     def __init__(self, window):
         super().__init__(window)
-        self.setWindowTitle("Model settings")
+        self.t = window.t
+        self.setWindowTitle(self.t("Model settings"))
         self.setMinimumWidth(480)
         layout = QVBoxLayout(self)
         layout.setSpacing(14)
@@ -121,6 +156,8 @@ class ModelDialog(QDialog):
         apply.setDefault(True)
         actions.addWidget(apply)
         layout.addLayout(actions)
+        for setter, text in form_texts(self):
+            setter(self.t(text))
         self.provider.currentIndexChanged.connect(self.load_provider)
         self.endpoint.textChanged.connect(self.reset_key)
         self.load_provider()
@@ -142,14 +179,14 @@ class ModelDialog(QDialog):
         self.key.setEnabled(bool(service.variable))
         self.forget.setVisible(bool(service.variable))
         if not service.variable:
-            self.key.setPlaceholderText("No API key required")
-            self.hint.setText(f"Start the {service.label} server and enter the ID of an installed model.")
+            self.key.setPlaceholderText(self.t("No API key required"))
+            self.hint.setText(self.t("Start the {name} server and enter the ID of an installed model.").format(name=service.label))
         else:
-            self.key.setPlaceholderText("Leave blank to keep the existing key")
+            self.key.setPlaceholderText(self.t("Leave blank to keep the existing key"))
             storage = ("Windows Credential Manager stores the key." if self.parent().credentials is not None
                        else "Keys entered here last until this window closes.")
-            self.hint.setText(f"{storage} You can also set {service.variable}." +
-                              (" Set SHELL_AGENT_BASE_URL to the same address." if name == "custom" else ""))
+            self.hint.setText(self.t(storage) + " " + self.t("You can also set {variable}.").format(variable=service.variable) +
+                              (" " + self.t("Set SHELL_AGENT_BASE_URL to the same address.") if name == "custom" else ""))
 
     def accept(self):
         provider = self.provider.currentData()
@@ -157,10 +194,10 @@ class ModelDialog(QDialog):
             model = select_model(self.model.currentText(), provider, self.endpoint.text() if provider == "custom" else None)
             self.parent().save_model(model, self.key.text().strip(), self.forget.isChecked())
         except ValueError as error:
-            self.hint.setText(str(error))
+            self.hint.setText(self.t(str(error)))
             return
         except CREDENTIAL_ERRORS:
-            self.hint.setText("Could not update Windows Credential Manager. Check your account permissions.")
+            self.hint.setText(self.t("Could not update Windows Credential Manager. Check your account permissions."))
             return
         super().accept()
 
@@ -168,7 +205,8 @@ class ModelDialog(QDialog):
 class CommandEditor(QDialog):
     def __init__(self, parent, command):
         super().__init__(parent)
-        self.setWindowTitle("Edit command")
+        self.t = parent.t
+        self.setWindowTitle(self.t("Edit command"))
         self.resize(650, 340)
         layout = QVBoxLayout(self)
         layout.addWidget(label("Edit the command", "heading"))
@@ -188,13 +226,15 @@ class CommandEditor(QDialog):
         self.review = button("Review changes", self.submit, primary=True)
         actions.addWidget(self.review)
         layout.addLayout(actions)
+        for setter, text in form_texts(self):
+            setter(self.t(text))
 
     def submit(self):
         try:
             text = self.editor.document().toRawText().replace("\u2029", "\n")
             self.edit = CommandEdit(parse_command_line(text))
         except ValueError as error:
-            self.error.setText(str(error))
+            self.error.setText(self.t(str(error)))
             self.error.show()
             return
         self.accept()
@@ -234,7 +274,7 @@ def permission_choices(layout, title="Execution permissions"):
         choice.setObjectName("permission")
         choice.setToolTip(tooltip)
         choice.setAccessibleDescription(tooltip)
-        choice.toggled.connect(lambda checked, text=tooltip: checked and hint.setText(text))
+        choice.toggled.connect(lambda checked, button=choice: checked and hint.setText(button.toolTip()))
         group.addButton(choice, mode)
         choices.addWidget(choice, 1)
     group.button(PermissionMode.DEFAULT).setChecked(True)
@@ -244,36 +284,37 @@ def permission_choices(layout, title="Execution permissions"):
 
 def command_block(text, colors):
     font = "Consolas" if os.name == "nt" else "monospace"
-    return (f'<pre style="white-space:pre-wrap;font-family:{font};font-size:15px;'
+    return (f'<pre style="white-space:pre-wrap;font-family:{font};font-size:16px;'
             f'margin:6px 0 12px;background:{colors["code"]};color:{colors["code_text"]}">'
             f'{escape(text)}</pre>')
 
 
-def review_document(spec, colors):
+def review_document(spec, colors, t=str):
     def literal(value):
         if isinstance(value, str) and value and value.strip() == value and value.isprintable():
             return escape(value)
         return escape(json.dumps(value, ensure_ascii=isinstance(value, str) and not value.isprintable()))
 
     def section(title, value):
-        return (f'<p style="margin: 0 0 9px 0"><b>{title}</b><br>'
+        return (f'<p style="margin: 0 0 9px 0"><b>{t(title)}</b><br>'
                 f'<span style="font-family: monospace; white-space: pre-wrap">{value}</span></p>')
 
     parts = []
     if "executable" in spec:
         command = display_command([spec["executable"], *spec["arguments"]])
-        parts.append('<p style="margin:0"><b>Command</b></p>')
+        parts.append(f'<p style="margin:0"><b>{t("Command")}</b></p>')
         parts.append(command_block(command, colors))
     for title, key in (("Working directory", "cwd"), ("Host workspace", "workspace_source")):
         if key in spec:
             parts.append(section(title, literal(spec[key])))
     if "correction" in spec:
         context = spec["correction"]
-        parts.append(section(f"Previous exit {context['exit_code']}", literal(context["stderr"] or "No stderr")))
+        parts.append(section(t("Previous exit {code}").format(code=context["exit_code"]),
+                             literal(context["stderr"] or t("No stderr"))))
         parts.append(section("Proposed fix", literal(context["explanation"])))
         parts.append(section("Previous arguments", literal(context["previous_arguments"])))
         if spec["policy"] == "host":
-            parts.append(section("Check the workspace", "The previous command may have made changes."))
+            parts.append(section("Check the workspace", t("The previous command may have made changes.")))
     if "changes" in spec:
         parts.append(section("Workspace changes", escape(format_changes(spec["changes"]))))
     if "executable" in spec:
@@ -282,23 +323,24 @@ def review_document(spec, colors):
     if "arguments" in spec:
         args = spec["arguments"]
         rows = "<br>".join(f"{number}. {literal(arg)}" for number, arg in enumerate(args, 1))
-        parts.append(section("Revised arguments" if "correction" in spec else "Arguments", rows or "None"))
+        parts.append(section("Revised arguments" if "correction" in spec else "Arguments", rows or t("None")))
     if "request" in spec:
-        rows = "<br>".join(f"{key.replace('_', ' ').title()} · {literal(value)}"
+        rows = "<br>".join(f"{t(key.replace('_', ' ').title())} · {literal(t(value) if key == 'action' else value)}"
                            for key, value in spec["request"].items())
         parts.append(section("File query", rows))
     for title, key in (
         ("Directory", "directory"),
         ("Source", "source"), ("Columns in output order", "columns"), ("Reviewed URL", "url"),
-        ("Bytes per file", "bytes_per_file"), ("Maximum entries", "max_entries"),
+        ("Bytes per file", "bytes_per_file"), ("Maximum entries", "max_entries"), ("Maximum files", "max_files"),
         ("Guest output path", "guest_output"), ("Destination", "destination"), ("Output", "output"),
         ("Size in bytes", "size"), ("SHA-256", "sha256"), ("First 1,024 characters", "preview"),
     ):
         if key in spec:
-            parts.append(section(title, literal(spec[key])))
+            value = t(spec[key]) if key == "output" else spec[key]
+            parts.append(section(title, literal(value)))
     targets = spec.get("targets", [])
     if targets is None:
-        parts.append(section("Targets", "Unknown before execution"))
+        parts.append(section("Targets", t("Unknown before execution")))
     elif targets:
         parts.append(section("Targets", "<br>".join(literal(target) for target in targets)))
     return "".join(parts)
@@ -315,40 +357,49 @@ FILE_RESULT_COLUMNS = {
 }
 
 
-def file_result_document(action, payload, colors):
+def file_value(key, value, t):
+    if key == "kind":
+        return t(value)
+    if key == "empty":
+        return t("Yes" if value else "No")
+    return f"{value:,}" if isinstance(value, int) else value
+
+
+def file_result_document(action, payload, colors, t=str):
     title, columns = FILE_RESULT_COLUMNS[action]
-    parts = [f"<p><b>{title}</b></p>"]
+    parts = [f"<p><b>{t(title)}</b></p>"]
     rows = payload["results"]
     if rows:
-        header = "".join(f'<th align="left">{heading}</th>' for _, heading in columns)
+        header = "".join(f'<th align="left">{t(heading)}</th>' for _, heading in columns)
         parts.append(f'<table width="100%" cellspacing="0" cellpadding="6"><tr bgcolor="{colors["code"]}">{header}</tr>')
         for row in rows:
-            values = [row.get(key, "—") for key, _ in columns]
-            cells = (f'<td style="white-space: pre-wrap">{escape(f"{value:,}" if isinstance(value, int) else value)}</td>'
-                     for value in values)
+            values = [file_value(key, row[key], t) if key in row else "—" for key, _ in columns]
+            cells = (f'<td style="white-space: pre-wrap">{escape(value)}</td>' for value in values)
             parts.append("<tr>" + "".join(cells) + "</tr>")
         parts.append("</table>")
     else:
-        parts.append("<p>No matching results.</p>")
+        parts.append("<p>" + t("No matching results.") + "</p>")
     if "total_bytes" in payload:
-        parts.append(f"<p>Total: {payload['total_bytes']:,} bytes</p>")
+        parts.append("<p>" + t("Total: {size:,} bytes").format(size=payload["total_bytes"]) + "</p>")
     if payload["partial"]:
-        parts.append("<p>Some results were omitted by the query or output limits.</p>")
+        parts.append("<p>" + t("Some results were omitted by the query or output limits.") + "</p>")
     if payload["non_utf8_files_skipped"]:
-        parts.append(f"<p>Non-UTF-8 files skipped: {payload['non_utf8_files_skipped']}</p>")
+        parts.append("<p>" + t("Non-UTF-8 files skipped: {count}").format(count=payload["non_utf8_files_skipped"]) + "</p>")
     return "".join(parts)
 
 
-def review_permissions(spec):
+def review_permissions(spec, t=str):
     policy = spec.get("policy")
     if spec.get("decision") == "host_review_required":
-        return (spec["reason"] + " Review with your account’s file and network access for this command only. "
-                "You will still need to approve the command.")
+        return t(spec["reason"]) + " " + t("Review with your account’s file and network access for this command only. "
+                                          "You will still need to approve the command.")
     if policy == "host":
-        return "Current account permissions\nCan read and change files and use the network as your account."
+        return t("Current account permissions") + "\n" + t("Can read and change files and use the network as your account.")
+    if "changes" in spec:
+        return t("Original workspace") + "\n" + t(spec["effects"])
     name = {"isolated": "OS isolation", "restricted": "Restricted access",
             "workspace": "Workspace"}.get(policy, "Local operation")
-    return f"{name}\n{spec['effects']}" if spec.get("effects") else name
+    return t(name) + "\n" + t(spec["effects"]) if spec.get("effects") else t(name)
 
 
 @dataclass
@@ -356,6 +407,13 @@ class ChatDraft:
     question: str
     history: list
     answer: str = ""
+
+
+EXAMPLES = {
+    "question": "Explain what git status --short does.",
+    "preview": "Preview a command to check the Git version.",
+    "files": "List the five largest files in this folder.",
+}
 
 
 DRAFT_DEFAULTS = {
@@ -372,14 +430,14 @@ RUN_OPERATIONS = {
 }
 
 
-def run_operations(run):
+def run_operations(run, t=str):
     operations = {}
     for event in run["events"]:
         operation = event["operation"]
         if event["event"] == "command_revised":
             operations.pop(operation, None)
         elif operation in RUN_OPERATIONS:
-            operations[operation] = RUN_OPERATIONS[operation]
+            operations[operation] = t(RUN_OPERATIONS[operation])
         elif operation == "command" and event["details"]:
             executable = json.loads(event["details"]).get("executable")
             if executable:
@@ -389,28 +447,37 @@ def run_operations(run):
     return list(operations.values())
 
 
-def failure_summary(run):
+def failure_summary(run, t=str):
     if not run["events"]:
         return ""
     event = run["events"][-1]
     if event["event"] == "isolation_unavailable":
         if event["details"] and json.loads(event["details"]).get("reason") == "sandbox_preflight_failed":
-            return "The sandbox is unavailable. No command ran. Select Check sandbox before trying again."
-        return "The selected isolation settings cannot support this operation. Review the required access."
+            return t("The sandbox is unavailable. No command ran. Select Check sandbox before trying again.")
+        return t("The selected isolation settings cannot support this operation. Review the required access.")
     if run["phase"] == "denied":
-        return "Policy blocked the command before launch. Revise it and request a new review."
+        return t("Policy blocked the command before launch. Revise it and request a new review.")
     if run["phase"] == "unsupported" and event["event"] == "unsupported":
-        return "This operation is unavailable. Check the selected environment and tool before retrying."
+        return t("This operation is unavailable. Check the selected environment and tool before retrying.")
     if run["phase"] == "timed_out":
-        return "The time limit expired. Check completed steps and any partial changes before retrying."
+        return t("The time limit expired. Check completed steps and any partial changes before retrying.")
     if run["phase"] == "outcome_unknown":
-        return "The app closed before recording the result. Inspect the workspace before running this again."
+        return t("The app closed before recording the result. Inspect the workspace before running this again.")
+    if run["phase"] in {"invalid", "clarification_required", "stopped"}:
+        return t({
+            "sandbox_output_exists": "The sandbox output destination already exists. Choose a new filename.",
+            "invalid_sandbox_output": "Choose a new .txt, .md, .json, .csv or .log filename and use isolated execution.",
+            "host_scope_required": "The isolated command cannot access this location on your computer. Review the target and permissions.",
+            "guest_scope_required": "This request targets the sandbox. Select OS isolation instead of current-account permissions.",
+            "repeated_command": "This command was already attempted in this task. No repeat was started.",
+            "step_limit": "The step limit was reached. Check what finished before starting another task.",
+        }.get(event["event"], ""))
     if run["phase"] != "failed":
         return ""
     if event["event"] == "exited":
-        return f'The command exited with code {event["result"]}. Check its output and arguments before retrying.'
+        return t("The command exited with code {code}. Check its output and arguments before retrying.").format(code=event["result"])
     if event["event"] != "unverified_completion":
-        return {
+        return t({
             "csv_projection_failed": "Could not select these columns. Check the source header and the details below.",
             "project_csv_publish_failed": "Could not create the CSV. Check the workspace and choose a new name.",
             "launch_failed": "The execution environment failed while starting or running the command.",
@@ -422,7 +489,7 @@ def failure_summary(run):
             "missing_completion_criteria": "The planner did not specify how to verify the requested result.",
             "unverified_step": "A step ran but did not produce the evidence required for this task.",
             "verification_failed": "The command exited successfully, but its output did not match the expected result.",
-        }.get(event["event"], "")
+        }.get(event["event"], ""))
 
     details = json.loads(event["details"]) if event["details"] else {}
     explanation = {
@@ -436,8 +503,92 @@ def failure_summary(run):
         checks = [RUN_OPERATIONS.get(operation, operation) for operation in details["operations"]]
         if details["report_missing"]:
             checks.append("Verify the required report")
-        return "The task result could not be verified.\nStill required\n" + "\n".join(f"• {check}" for check in checks)
-    return "The task result could not be verified." + (" " + explanation if explanation else "")
+        return "\n".join([t("The task result could not be verified."), t("Still required"),
+                          *(f"• {t(check)}" for check in checks)])
+    return t("The task result could not be verified.") + (" " + t(explanation) if explanation else "")
+
+
+def excerpt(text):
+    text = text.strip()
+    lines = text.splitlines()
+    preview = "\n".join(lines[:3])[:220]
+    return preview + ("…" if len(lines) > 3 or len(preview) < len(text) else "")
+
+
+def file_excerpt(action, payload, t):
+    rows = payload["results"]
+    if action == "size" and rows:
+        preview = t("{count:,} files · {size:,} bytes").format(
+            count=rows[0]["file_count"], size=rows[0]["total_bytes"])
+    elif rows:
+        _, columns = FILE_RESULT_COLUMNS[action]
+        preview = "\n".join(" · ".join(t("{size:,} bytes").format(size=row[key]) if key == "size"
+                                       else file_value(key, row[key], t) for key, _ in columns if key in row)
+                            for row in rows[:3])
+        if len(rows) > 3:
+            preview += "…"
+    else:
+        preview = t("No matching results.")
+    if payload["partial"] or payload["non_utf8_files_skipped"]:
+        preview = t("Partial results") + " · " + preview
+    return excerpt(preview)
+
+
+def result_heading(run, t):
+    phase = run["phase"]
+    event = run["events"][-1]["event"]
+    if phase == "completed":
+        if event == "exited":
+            return "success", t("Command finished · exit 0")
+        if event == "workspace_verified":
+            return "success", t("Workspace changes applied and checked")
+        return "success", t("Task verified") if run["kind"] == "task" and event.endswith("_verified") else t("Operation completed")
+    if phase == "executed" and event == "workspace_unchanged":
+        return "warning", t("Command finished · no workspace changes")
+    if phase == "declined":
+        events = {item["event"] for item in run["events"]}
+        if "workspace_staged" in events:
+            return "code", t("Changes declined · private copy discarded")
+        if any(name.endswith("_collected") for name in events) or run["events"][-1]["operation"] == "export":
+            return "code", t("Save declined · file not published")
+    if phase in ("cancelled", "declined"):
+        return "code", t("Run cancelled" if phase == "cancelled" else "Review declined")
+    if phase in ("executed", "files_produced", "clarification_required", "stopped"):
+        return "warning", t({
+            "executed": "Steps ran · goal not independently verified",
+            "files_produced": "Files created · content not fully verified",
+            "clarification_required": "More information needed",
+            "stopped": "Task stopped",
+        }[phase])
+    return "error", t({
+        "denied": "Command blocked", "unsupported": "Operation unavailable",
+        "outcome_unknown": "Result unknown", "timed_out": "Time limit reached",
+        "invalid": "Invalid request",
+    }.get(phase, "Task failed" if run["kind"] == "task" else "Command failed"))
+
+
+def step_summary(result):
+    """Keep only the values needed to display a built-in operation's outcome."""
+    operation = result["operation"]
+    if operation == "listeners":
+        return "TCP listeners found: {count}", {"count": result["listener_count"]}
+    if operation == "compare":
+        data = json.loads(result["stdout"])
+        if "missing" in data:
+            return "Missing keys: {missing} · Empty keys: {empty}", {
+                key: ", ".join(data[key]) or "0" for key in ("missing", "empty")
+            }
+        return "Left only: {left} · Right only: {right}", {
+            "left": ", ".join(data["left_only"]) or "0", "right": ", ".join(data["right_only"]) or "0",
+        }
+    if operation == "log_archive":
+        return "Saved {name} · {count} log files", {"name": result["artifact"], "count": result["file_count"]}
+    if operation == "project_csv":
+        return "Saved {name} · {count} rows", {"name": result["artifact"], "count": result["rows"]}
+    if operation == "fetch_https":
+        return "Saved {name} · {size:,} bytes", {"name": result["artifact"], "size": result["size"]}
+    if "artifact" in result:
+        return "Saved {name}", {"name": result["artifact"]}
 
 
 class Desktop(QMainWindow):
@@ -456,11 +607,15 @@ class Desktop(QMainWindow):
         self.active_run_phases = {}
         self.next_phase_check = 0.0
         self.isolation_probe = 0
+        self.isolation_error = None
         self.pending = None
         self.review_arguments = None
         self.pending_review_item = None
         self.pending_clarification = None
         self.live = {}
+        self.result_turns = {}
+        self.stream_previews = {}
+        self.step_summaries = {}
         self.file_results = {}
         self.rendered_file_results = None
         self.result_run_id = None
@@ -481,6 +636,9 @@ class Desktop(QMainWindow):
         self.resize(1330, 800)
         self.setMinimumSize(920, 630)
         self.settings = QSettings(str(state.folder / "desktop.ini"), QSettings.Format.IniFormat)
+        self.t = str
+        self.qt_text = QTranslator(self)
+        self.qt_text.load("qtbase_zh_CN", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath))
         provider = self.settings.value("provider", "deepseek", type=str)
         self.model = select_model(self.settings.value(f"models/{provider}"), provider,
                                   self.settings.value("custom_url") if provider == "custom" else None)
@@ -489,10 +647,13 @@ class Desktop(QMainWindow):
         theme = self.settings.value("theme", default_theme, type=str)
         if theme not in THEMES:
             theme = default_theme
-        if "Segoe UI Variable Text" in QFontDatabase.families():
+        if os.name == "nt":
             font = self.font()
-            font.setFamily("Segoe UI Variable Text")
+            font.setFamilies(["Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI"])
             self.setFont(font)
+        status = self.statusBar()
+        status.hide()
+        status.messageChanged.connect(lambda message: status.setVisible(bool(message)))
         root = QWidget()
         root.setObjectName("workspace")
         self.setCentralWidget(root)
@@ -501,14 +662,16 @@ class Desktop(QMainWindow):
         row.setSpacing(0)
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(194)
+        sidebar.setFixedWidth(178)
         sessions = QVBoxLayout(sidebar)
-        sessions.setContentsMargins(16, 22, 16, 16)
+        sessions.setContentsMargins(12, 16, 12, 14)
         sessions.setSpacing(9)
         sessions.addWidget(label("Shell Agent", "brand"))
         sessions.addSpacing(15)
         sessions.addWidget(label("Sessions", "muted"))
         self.session_list = QListWidget()
+        self.session_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.session_list.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.session_list.setObjectName("sessions")
         self.session_list.currentItemChanged.connect(self.select_session)
         sessions.addWidget(self.session_list, 1)
@@ -521,38 +684,35 @@ class Desktop(QMainWindow):
         menu.addAction("Delete session", lambda: self.forget_session("delete"))
         session_options.setMenu(menu)
         sessions.addWidget(session_options)
+        self.language_button = button("", self.switch_language)
+        sessions.addWidget(self.language_button)
         row.addWidget(sidebar)
 
         content = QVBoxLayout()
-        content.setContentsMargins(20, 16, 20, 16)
-        content.setSpacing(12)
+        content.setContentsMargins(16, 12, 16, 14)
+        content.setSpacing(9)
         header = QHBoxLayout()
-        heading = QVBoxLayout()
-        heading.setSpacing(3)
-        self.session_title = HeaderLabel("title")
-        heading.addWidget(self.session_title)
-        workspace_row = QHBoxLayout()
+        self.session_title = HeaderLabel("title", Qt.TextElideMode.ElideRight)
+        header.addWidget(self.session_title, 2)
         self.workspace_label = HeaderLabel("muted")
         self.workspace_label.setText(f"{platform.system()}  ·  {workspace}")
         self.workspace_label.setToolTip(str(workspace))
-        workspace_row.addWidget(self.workspace_label, 1)
+        self.workspace_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        header.addWidget(self.workspace_label, 3)
         self.change_workspace_button = button("Change workspace", self.change_workspace)
-        workspace_row.addWidget(self.change_workspace_button)
-        heading.addLayout(workspace_row)
-        header.addLayout(heading, 1)
-        header.addWidget(self.build_theme_picker(), alignment=Qt.AlignmentFlag.AlignTop)
+        header.addWidget(self.change_workspace_button)
+        header.addWidget(self.build_theme_picker())
         content.addLayout(header)
         setup = QHBoxLayout()
         self.model_button = button("Model settings", self.configure_model)
         setup.addWidget(self.model_button)
-        self.key_status = label("", "muted")
-        setup.addWidget(self.key_status)
-        self.isolation_status = label("", "muted")
-        setup.addWidget(self.isolation_status, 1)
+        self.key_status = HeaderLabel("muted")
+        setup.addWidget(self.key_status, 2)
+        self.isolation_status = HeaderLabel("muted", Qt.TextElideMode.ElideRight)
+        setup.addWidget(self.isolation_status, 4)
         self.probe_button = button("Check sandbox", self.check_isolation)
         setup.addWidget(self.probe_button, alignment=Qt.AlignmentFlag.AlignTop)
         content.addLayout(setup)
-        self.load_model()
         split = QSplitter(Qt.Orientation.Horizontal)
         split.setChildrenCollapsible(False)
         split.setHandleWidth(12)
@@ -564,15 +724,47 @@ class Desktop(QMainWindow):
         self.build_task()
         self.build_command()
         split.addWidget(self.build_review())
-        split.setSizes([690, 405])
+        split.setSizes([610, 448])
 
+        self.form_texts = list(form_texts(self))
         self.apply_theme(theme)
-        self.reload_sessions()
-        self.refresh()
+        self.set_language(language(self.settings))
+        self.load_model()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
         self.timer.start(35)
         self.check_isolation()
+
+    def switch_language(self):
+        name = "en" if self.t is chinese else "zh"
+        self.settings.setValue("language", name)
+        self.settings.sync()
+        self.set_language(name)
+        self.show_model()
+        self.statusBar().clearMessage()
+
+    def set_language(self, name):
+        self.t = chinese if name == "zh" else str
+        app = QApplication.instance()
+        if name == "zh":
+            app.installTranslator(self.qt_text)
+        else:
+            app.removeTranslator(self.qt_text)
+        self.language_button.setText("English" if name == "zh" else "中文")
+        for setter, source in self.form_texts:
+            setter(self.t(source))
+        for index, tab in enumerate(("Chat", "Task review", "Commands")):
+            self.tabs.setTabText(index, self.t(tab))
+        self.timeline.setHeaderLabels([self.t("Run"), self.t("Status")])
+        for group in (self.chat_permissions, self.task_permissions, self.command_permissions):
+            for choice in group.buttons():
+                choice.setAccessibleDescription(choice.toolTip())
+            group.parent().findChild(QLabel).setText(group.checkedButton().toolTip())
+        self.show_guest_output_path(self.command_output.text())
+        self.show_isolation()
+        self.rendered_review = None
+        self.reload_sessions()
+        self.refresh()
 
     def configure_model(self):
         dialog = ModelDialog(self)
@@ -597,21 +789,30 @@ class Desktop(QMainWindow):
         self.settings.sync()
         self.model = model
         self.load_model()
+        if self.api_key and self.chat_status.get(self.session) == "Open Model settings to add an API key for chat.":
+            self.chat_status.pop(self.session)
+            self.render_chat()
 
     def load_model(self):
         entry = self.model.credential
         self.api_key = self.session_keys.get(entry)
-        notice = self.model.base_url
+        self.credential_error = False
         if self.credentials is not None and self.model.service.variable:
             try:
                 self.api_key = self.credentials.get_password(*entry)
             except CREDENTIAL_ERRORS:
-                notice += " · Windows Credential Manager is unavailable."
+                self.credential_error = True
         self.api_key = self.api_key or self.model.environment_key()
-        self.model_button.setText(f"Model · {self.model.service.label}")
-        self.model_button.setToolTip("Change provider, model or API key")
-        self.key_status.setText(self.model.name if self.api_key else "Add API key")
-        self.key_status.setToolTip(notice)
+        self.show_model()
+
+    def show_model(self):
+        notice = self.model.base_url
+        if self.credential_error:
+            notice += " · " + self.t("Windows Credential Manager is unavailable.")
+        self.model_button.setText(self.t("Model · {provider}").format(provider=self.model.service.label))
+        self.model_button.setToolTip(self.t("Change provider, model or API key"))
+        self.key_status.setText(self.model.name if self.api_key else self.t("Add API key"))
+        self.key_status.setToolTip(escape(self.key_status.text() + "\n" + notice))
 
     @property
     def draft_context(self):
@@ -620,7 +821,7 @@ class Desktop(QMainWindow):
     def change_workspace(self):
         if self.worker is not None:
             return
-        selected = QFileDialog.getExistingDirectory(self, "Choose a Shell Agent workspace", str(self.workspace))
+        selected = QFileDialog.getExistingDirectory(self, self.t("Choose a Shell Agent workspace"), str(self.workspace))
         if not selected:
             return
         workspace = Path(selected).resolve()
@@ -633,9 +834,26 @@ class Desktop(QMainWindow):
         self.refresh()
         self.check_isolation()
 
+    def show_isolation(self):
+        if self.isolation_error is None:
+            text = self.t("Checking OS isolation…")
+        elif self.isolation_error:
+            detail = self.t(self.isolation_error)
+            if self.isolation_error.startswith("Bubblewrap capability check failed."):
+                detail = self.t("Bubblewrap cannot create an isolated environment here.")
+            text = self.t("OS isolation unavailable.") + " " + detail
+        else:
+            text = self.t("OS isolation available")
+        self.isolation_status.setText(text)
+        tooltip = text
+        if self.isolation_error and self.isolation_error not in text:
+            tooltip += "\n" + self.isolation_error
+        self.isolation_status.setToolTip(escape(tooltip))
+
     def check_isolation(self):
         self.probe_button.setEnabled(False)
-        self.isolation_status.setText("Checking OS isolation…")
+        self.isolation_error = None
+        self.show_isolation()
         self.isolation_probe += 1
         Thread(target=self.probe_isolation, args=(self.workspace, self.isolation_probe), daemon=True).start()
 
@@ -643,9 +861,9 @@ class Desktop(QMainWindow):
         try:
             sandbox_backend().prepare(workspace)
         except IsolationUnavailable as error:
-            status = f"OS isolation unavailable. {error}"
+            status = str(error)
         else:
-            status = "OS isolation available"
+            status = ""
         self.events.put(("isolation", (probe, status)))
 
     def build_theme_picker(self):
@@ -688,10 +906,14 @@ class Desktop(QMainWindow):
         self.chat_output = QTextBrowser()
         self.chat_output.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
         self.chat_output.setOpenLinks(False)
-        self.chat_output.setPlaceholderText("Ask a question or tell Shell Agent what you want done.")
+        self.chat_output.anchorClicked.connect(self.open_chat_link)
         layout.addWidget(self.chat_output, 1)
         self.review_plan_button = button("Review plan", self.review_chat_plan, primary=True)
-        layout.addWidget(self.review_plan_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        plan_row = QHBoxLayout()
+        plan_row.addWidget(self.review_plan_button)
+        self.plan_hint = label("See the first step. Nothing runs until you approve it.", "muted")
+        plan_row.addWidget(self.plan_hint, 1)
+        layout.addLayout(plan_row)
         self.chat_notice = label("", "muted")
         layout.addWidget(self.chat_notice)
         controls = QHBoxLayout()
@@ -716,8 +938,8 @@ class Desktop(QMainWindow):
         layout.addWidget(self.chat_actions)
 
     def build_task(self):
-        layout = page(self.tabs, "Task review")
-        self.task_tab = self.tabs.indexOf(layout.parentWidget())
+        layout = page(self.tabs, "Task review", scrollable=True)
+        self.task_tab = self.tabs.count() - 1
         self.tabs.setTabVisible(self.task_tab, False)
         layout.addWidget(label("Describe a task", "heading"))
         self.request = QPlainTextEdit()
@@ -740,7 +962,7 @@ class Desktop(QMainWindow):
         layout.addWidget(self.task_button, alignment=Qt.AlignmentFlag.AlignRight)
 
     def build_command(self):
-        layout = page(self.tabs, "Commands")
+        layout = page(self.tabs, "Commands", scrollable=True)
         layout.addWidget(label("Review a command", "heading"))
         fields = QFormLayout()
         self.command_line = QLineEdit(DRAFT_DEFAULTS["command_line"])
@@ -776,24 +998,25 @@ class Desktop(QMainWindow):
             mode = self.command_permissions.checkedId()
             self.command_output.setEnabled(mode not in (PermissionMode.WORKSPACE, PermissionMode.HOST))
             if mode == PermissionMode.WORKSPACE or (mode == PermissionMode.DEFAULT and not value.strip()):
-                self.guest_output_hint.setText("Use relative paths. Review the changes before applying them.")
+                self.guest_output_hint.setText(self.t("Use relative paths. Review the changes before applying them."))
                 return
             if mode == PermissionMode.HOST:
-                self.guest_output_hint.setText("Approved commands change real files immediately.")
+                self.guest_output_hint.setText(self.t("Approved commands change real files immediately."))
                 return
         filename = value.strip()
         directory = sandbox_backend().guest_export
         path = directory / filename if export_filename_valid(filename) else directory
-        self.guest_output_hint.setText(f"Write the output in {path}. Publishing requires a second approval.")
+        self.guest_output_hint.setText(self.t("Write the output in {path}. Publishing requires a second approval.").format(path=path))
 
     def build_review(self):
         panel = QFrame()
         panel.setObjectName("runPanel")
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(9)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
         history_header = QHBoxLayout()
-        history_header.addWidget(label("Run history", "heading"))
+        self.history_label = label("Run history", "heading")
+        history_header.addWidget(self.history_label)
         history_header.addStretch()
         self.remove_run_button = button("Remove run", self.remove_run)
         self.remove_run_button.setEnabled(False)
@@ -817,11 +1040,12 @@ class Desktop(QMainWindow):
         self.edit_review_button = button("Edit", self.edit_review)
         review_header.addWidget(self.edit_review_button)
         layout.addLayout(review_header)
-        self.review_context = label("", "muted")
-        self.review_context.setTextFormat(Qt.TextFormat.PlainText)
-        self.review_context.setWordWrap(True)
+        self.review_context = HeaderLabel("muted")
         self.review_context.hide()
         layout.addWidget(self.review_context)
+        self.review_guide = QTextBrowser()
+        self.review_guide.setObjectName("guide")
+        layout.addWidget(self.review_guide, 1)
         self.clarification_panel = QWidget()
         clarification = QVBoxLayout(self.clarification_panel)
         clarification.setContentsMargins(0, 0, 0, 0)
@@ -870,13 +1094,14 @@ class Desktop(QMainWindow):
         layout.addWidget(self.file_results_view, 1)
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
-        self.output.setPlaceholderText("Select a run to see its status and available output.")
+        self.output.setPlaceholderText("Waiting for output…")
         self.output.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         layout.addWidget(self.output, 1)
         action = QHBoxLayout()
         self.cancel_button = button("Cancel run", self.cancel_or_return)
         self.decline = button("Decline", lambda: self.decide(False))
         self.approve = button("Approve once", lambda: self.decide(True), primary=True)
+        self.approve.setToolTip("Approve only the step shown here. Later steps need their own approval.")
         action.addWidget(self.cancel_button)
         action.addStretch()
         action.addWidget(self.decline)
@@ -897,7 +1122,7 @@ class Desktop(QMainWindow):
         if run["live"]:
             return
         choice = QMessageBox.question(
-            self, "Remove run", "Remove this run and any of its steps from desktop history?",
+            self, self.t("Remove run"), self.t("Remove this run and any of its steps from desktop history?"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -906,20 +1131,24 @@ class Desktop(QMainWindow):
         try:
             self.state.remove_desktop_run(self.session, run["id"])
         except ValueError as error:
-            self.statusBar().showMessage(str(error))
+            self.statusBar().showMessage(self.t(str(error)))
             return
-        self.live.pop(run["id"], None)
+        self.forget_result(run)
         for index in range(item.childCount()):
-            self.live.pop(item.child(index).data(0, Qt.ItemDataRole.UserRole), None)
-        self.file_results.pop(run["id"], None)
-        self.run_summaries.pop(run["id"], None)
-        self.refresh(chat=False)
+            self.forget_result(item.child(index).data(0, Qt.ItemDataRole.UserRole + 2))
+        self.refresh()
+
+    def forget_result(self, run):
+        for cache in (self.live, self.stream_previews, self.step_summaries, self.result_turns,
+                      self.file_results, self.run_summaries):
+            cache.pop(run["id"], None)
 
     def reload_sessions(self):
         self.session_list.blockSignals(True)
         self.session_list.clear()
-        for session in self.state.sessions():
+        for session in self.state.sessions(untitled=self.t("New session")):
             item = QListWidgetItem(session["title"])
+            item.setToolTip(escape(item.text()))
             item.setData(Qt.ItemDataRole.UserRole, session["id"])
             self.session_list.addItem(item)
             if session["id"] == self.session:
@@ -979,13 +1208,13 @@ class Desktop(QMainWindow):
         item = self.session_list.currentItem()
         if item is None:
             return
-        title, accepted = QInputDialog.getText(self, "Rename session", "Session title", text=item.text())
+        title, accepted = QInputDialog.getText(self, self.t("Rename session"), self.t("Session title"), text=item.text())
         if not accepted:
             return
         try:
             self.state.rename_session(sid, title)
         except ValueError as error:
-            self.statusBar().showMessage(str(error))
+            self.statusBar().showMessage(self.t(str(error)))
             return
         self.statusBar().clearMessage()
         self.reload_sessions()
@@ -994,15 +1223,15 @@ class Desktop(QMainWindow):
     def forget_session(self, action):
         sid = self.session
         if sid is None:
-            self.statusBar().showMessage("No active session.")
+            self.statusBar().showMessage(self.t("No active session."))
             return
         if self.worker is not None and sid == self.job_session:
-            self.statusBar().showMessage("Finish or cancel the active run first.")
+            self.statusBar().showMessage(self.t("Finish or cancel the active run first."))
             return
         session = self.session_list.currentItem()
-        operation = "Clear history for" if action == "clear" else "Delete"
-        choice = QMessageBox.question(self, "Confirm session change",
-                                      f'{operation} "{session.text()}"?',
+        question = 'Clear history for "{title}"?' if action == "clear" else 'Delete "{title}"?'
+        choice = QMessageBox.question(self, self.t("Confirm session change"),
+                                      self.t(question).format(title=session.text()),
                                       QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                                       QMessageBox.StandardButton.No)
         if choice != QMessageBox.StandardButton.Yes:
@@ -1010,7 +1239,7 @@ class Desktop(QMainWindow):
         try:
             next_session = self.state.manage(action, sid)
         except ValueError as error:
-            self.statusBar().showMessage(str(error))
+            self.statusBar().showMessage(self.t(str(error)))
             return
         self.chat_previews.pop(sid, None)
         self.chat_task_turns.pop(sid, None)
@@ -1021,9 +1250,7 @@ class Desktop(QMainWindow):
             self.input_drafts = {context: draft for context, draft in self.input_drafts.items() if context[0] != sid}
         self.switch_session(next_session, save_previous=action != "delete")
         for run in self.state.history(sid):
-            self.live.pop(run["id"], None)
-            self.file_results.pop(run["task_id"], None)
-            self.run_summaries.pop(run["task_id"], None)
+            self.forget_result(run)
         self.reload_sessions()
         self.refresh()
 
@@ -1034,7 +1261,7 @@ class Desktop(QMainWindow):
             parse = shell_command if self.command_shell.isChecked() else parse_command_line
             argv = parse(self.command_line.text())
         except ValueError as error:
-            self.statusBar().showMessage(str(error))
+            self.statusBar().showMessage(self.t(str(error)))
             return
         export_name = self.command_output.text().strip() or None
         mode = self.command_permissions.checkedId()
@@ -1047,29 +1274,31 @@ class Desktop(QMainWindow):
     def start_command(self, argv, *, host, kind, require_isolation=False, target_scope=None, export_name=None,
                       workspace_write=False):
         def work(run, confirm, show, write, sandbox):
-            return run_command(run, argv, confirm, show, write, host=host, cancelled=self.cancelled.is_set,
+            code = run_command(run, argv, confirm, show, write, host=host, cancelled=self.cancelled.is_set,
                                sandbox=sandbox, require_isolation=require_isolation, target_scope=target_scope,
                                export_name=export_name, workspace_write=workspace_write, editable=kind == "preview",
                                offer_host=True)
+            if export_name and code == 0:
+                self.events.put(("step_summary", (run.id, ("Saved {name}", {"name": export_name}))))
 
-        self.start_job(kind, work, summary=Path(argv[0]).name)
+        self.start_job(kind, work, summary=display_command(argv))
 
     def submit_task(self, *, planner_context=None):
         if self.worker is not None:
             return
         request = self.request.toPlainText().strip()
         if not request:
-            self.statusBar().showMessage("Enter a task to plan.")
+            self.statusBar().showMessage(self.t("Enter a task to plan."))
             return
         stepwise = self.stepwise.isChecked()
         output = (self.expected_output.text().strip() or None) if stepwise else None
         report = (self.expected_report.text().strip() or None) if stepwise else None
         if report is not None and not report_filename_valid(report):
-            self.statusBar().showMessage("Enter a new workspace .json filename for the expected report.")
+            self.statusBar().showMessage(self.t("Enter a new workspace .json filename for the expected report."))
             return
         key = self.api_key
         if not key:
-            self.statusBar().showMessage("Open Model settings to add an API key for task planning.")
+            self.statusBar().showMessage(self.t("Open Model settings to add an API key for task planning."))
             return
         mode = self.task_permissions.checkedId()
         options = dict(api_key=key, stepwise=stepwise, expected_output=output, expected_report=report, offer_host=True,
@@ -1164,7 +1393,7 @@ class Desktop(QMainWindow):
             self.review_chat()
             return
         if not self.api_key:
-            self.statusBar().showMessage("Open Model settings to add an API key for task planning.")
+            self.statusBar().showMessage(self.t("Open Model settings to add an API key for task planning."))
             return
         current = history[0]
         goal = json.loads(current["answer"])["task_request"].strip()
@@ -1180,12 +1409,12 @@ class Desktop(QMainWindow):
     def copy_preview(self):
         command = self.chat_previews[self.session].command
         QApplication.clipboard().setText(format_command(command))
-        self.statusBar().showMessage("Command copied.", 3000)
+        self.statusBar().showMessage(self.t("Command copied."), 3000)
 
     def copy_review(self):
         spec = json.loads(self.pending[1])
         QApplication.clipboard().setText(format_command([spec["executable"], *spec["arguments"]]))
-        self.statusBar().showMessage("Launch command copied.", 3000)
+        self.statusBar().showMessage(self.t("Launch command copied."), 3000)
 
     def edit_preview(self):
         proposal = self.chat_previews[self.session]
@@ -1216,6 +1445,10 @@ class Desktop(QMainWindow):
         self.command_approved = False
         self.job_kind = kind
         self.job_session = self.session
+        self.submitted_tab = self.tabs.currentIndex()
+        if kind != "chat":
+            turns = self.state.chat_turns(self.session)
+            self.origin_turn = turns[0]["run_id"] if turns else None
         self.run_id = None
         self.statusBar().clearMessage()
         self.worker = Thread(target=self.run_work,
@@ -1231,7 +1464,7 @@ class Desktop(QMainWindow):
             if isinstance(message, ReviewPreview):
                 preview = message
             else:
-                self.events.put(("output", message + "\n"))
+                self.events.put(("output", message))
 
         def confirm(prompt, *, command=None, host_request=False):
             if self.cancelled.is_set():
@@ -1247,11 +1480,15 @@ class Desktop(QMainWindow):
             return response.get()
 
         def write_step(step_id, stdout, stderr):
-            text = format_stream("stdout", stdout) + format_stream("stderr", stderr)
-            self.events.put(("streams", (step_id, text)))
+            self.events.put(("streams", (step_id, stdout, stderr)))
 
         def file_result(step_id, action, output):
             self.events.put(("file_result", (run.id, step_id, action, output)))
+
+        def step_result(step_id, result):
+            summary = step_summary(result)
+            if summary:
+                self.events.put(("step_summary", (step_id, summary)))
 
         state = State()
         try:
@@ -1263,7 +1500,8 @@ class Desktop(QMainWindow):
             else:
                 sandbox = prepare_isolation(run, show) if require_isolation else None
                 if not require_isolation or sandbox is not None:
-                    options = ({"clarify": clarify, "on_file_result": file_result, "write_step": write_step}
+                    options = ({"clarify": clarify, "on_file_result": file_result, "write_step": write_step,
+                                "on_step_result": step_result}
                                if kind == "task" else {})
                     work(run, confirm=confirm, show=show, write=partial(write_step, run.id), sandbox=sandbox, **options)
         finally:
@@ -1273,7 +1511,8 @@ class Desktop(QMainWindow):
     def edited(self):
         if (self.job_kind == "direct" and self.worker is not None and not self.command_approved
                 and self.job_session == self.session):
-            self.statusBar().showMessage("Command changed. Review the new command to execute it.")
+            self.submitted_tab = None
+            self.statusBar().showMessage(self.t("Command changed. Review the new command to execute it."))
             self.cancel()
 
     def decide(self, answer):
@@ -1284,7 +1523,7 @@ class Desktop(QMainWindow):
         parent = self.pending_review_item.parent() if self.pending_review_item is not None else None
         if parent is not None:
             phase = parent.data(0, Qt.ItemDataRole.UserRole + 2)["phase"]
-            parent.setText(1, phase.replace("_", " ").title())
+            parent.setText(1, self.t(phase.replace("_", " ").title()))
         self.command_approved = answer is True and self.approve.isEnabled()
         self.pending = None
         self.review_arguments = None
@@ -1334,7 +1573,8 @@ class Desktop(QMainWindow):
                 if event == "isolation":
                     probe, status = value
                     if probe == self.isolation_probe:
-                        self.isolation_status.setText(status)
+                        self.isolation_error = status
+                        self.show_isolation()
                         self.probe_button.setEnabled(True)
                     continue
                 if event == "chat_delta":
@@ -1345,18 +1585,22 @@ class Desktop(QMainWindow):
                 changed = True
                 if event == "started":
                     self.run_id, summary = value
-                    self.live[self.run_id] = ""
+                    self.live[self.run_id] = []
                     self.run_summaries[self.run_id] = summary
                 elif event == "output":
-                    self.live[self.run_id] += value
+                    self.live[self.run_id].append(value)
                 elif event == "streams":
-                    step_id, text = value
-                    self.live[self.run_id] += text
+                    step_id, stdout, stderr = value
+                    self.stream_previews[step_id] = excerpt(decode_output(stdout)), excerpt(decode_output(stderr))
+                    self.live[self.run_id].append((stdout, stderr))
                     if step_id != self.run_id:
-                        self.live[step_id] = text
+                        self.live[step_id] = [(stdout, stderr)]
                 elif event == "file_result":
                     root_id, step_id, action, output = value
                     self.file_results.setdefault(root_id, {})[step_id] = action, json.loads(output), output
+                elif event == "step_summary":
+                    step_id, summary = value
+                    self.step_summaries.setdefault(step_id, []).append(summary)
                 elif event == "review":
                     self.pending = value[:2]
                     self.review_arguments = value[2]
@@ -1382,6 +1626,13 @@ class Desktop(QMainWindow):
                     changed_chat |= session == self.session
                 else:
                     self.worker.join()
+                    if self.job_kind != "chat" and self.run_id:
+                        self.result_turns[self.run_id] = self.origin_turn
+                        if self.job_session == self.session:
+                            changed_chat = True
+                            if self.tabs.currentIndex() == self.submitted_tab:
+                                self.tabs.setCurrentIndex(0)
+                            self.chat_output.moveCursor(QTextCursor.MoveOperation.End)
                     self.worker = None
                     self.job_kind = None
         except Empty:
@@ -1409,9 +1660,11 @@ class Desktop(QMainWindow):
         self.timeline.blockSignals(True)
         self.timeline.clear()
         history = self.state.history(self.session, include_removed=False)
+        for widget in (self.history_label, self.remove_run_button, self.timeline):
+            widget.setVisible(bool(history))
         self.active_run_phases = {run["id"]: run["phase"] for run in history if run["task_id"] == self.run_id}
         chat_entries = {entry["run_id"]: entry for entry in self.state.chat_run_entries(self.session)}
-        labels = {run["id"]: run_operations(run) for run in history}
+        labels = {run["id"]: run_operations(run, self.t) for run in history}
         step_labels = {}
         approval_id = None
         for run in history:
@@ -1426,14 +1679,16 @@ class Desktop(QMainWindow):
         )
         if self.pending is not None and approval_id is not None and approval_id != self.run_id:
             active_step_status = "Awaiting Approval"
-        items = {}
+        if self.pending is not None and approval_id and self.review_arguments and self.job_kind != "task":
+            self.run_summaries[approval_id] = display_command(self.review_arguments)
+        self.run_items = items = {}
         for run in reversed(history):
             if run["id"] != run["task_id"]:
-                title = f"Step {run['step']}"
+                title = self.t("Step {n}").format(n=run["step"])
                 operations = labels[run["id"]]
             else:
                 kind = run["kind"] or ("task" if run["id"] in step_labels else "run")
-                title = kind.title()
+                title = self.t(kind.title())
                 operations = list(dict.fromkeys(labels[run["id"]] + step_labels.get(run["id"], [])))
             recorded = ""
             if run["events"]:
@@ -1442,12 +1697,11 @@ class Desktop(QMainWindow):
             chat_entry = chat_entries.get(run["id"])
             offer = chat_entry is not None and chat_entry["task_offer"]
             if offer:
-                title = "Task offer"
-            summary = ((chat_entry["question"] if chat_entry else None) or " + ".join(operations)
+                title = self.t("Task offer")
+            command = self.run_summaries.get(run["id"]) if run["kind"] == "command" else None
+            summary = ((chat_entry["question"] if chat_entry else None) or command or " + ".join(operations)
                        or self.run_summaries.get(run["id"]) or recorded or run["id"][:8])
             summary = " ".join(summary.split())
-            if len(summary) > 100:
-                summary = summary[:99].rstrip() + "…"
             title += " · " + summary
             status = (active_step_status if active_step_status and run["id"] == self.run_id
                       and run["phase"] == "planning" else run["phase"].replace("_", " ").title())
@@ -1456,11 +1710,18 @@ class Desktop(QMainWindow):
             if offer:
                 status = ("Ready to review" if self.chat_task_turns.get(self.session) == run["id"]
                           else "Plan offered")
-            item = QTreeWidgetItem([title, status])
+            item = QTreeWidgetItem([title, self.t(status)])
             item.setData(0, Qt.ItemDataRole.UserRole, run["id"])
             item.setData(0, Qt.ItemDataRole.UserRole + 1, run["task_id"])
             item.setData(0, Qt.ItemDataRole.UserRole + 2, run)
-            item.setToolTip(0, f"<p>{escape(title)}<br>{escape(run['workspace'])}<br>{recorded}<br>Run {run['id']}</p>")
+            requested = self.run_summaries.get(run["id"])
+            lines = [title]
+            if requested and requested != summary:
+                lines.append(requested)
+            lines.extend([run["workspace"], recorded, self.t("Run") + " " + run["id"]])
+            tooltip = "<p>" + "<br>".join(escape(line).replace("\n", "<br>") for line in lines if line) + "</p>"
+            item.setToolTip(0, tooltip)
+            item.setToolTip(1, tooltip)
             items[run["id"]] = item
         for run_id, item in items.items():
             parent_id = item.data(0, Qt.ItemDataRole.UserRole + 1)
@@ -1488,7 +1749,7 @@ class Desktop(QMainWindow):
             self.timeline.scrollToItem(self.pending_review_item)
         self.timeline.blockSignals(False)
         session = self.session_list.currentItem()
-        self.session_title.setText(session.text() if session else "Shell Agent")
+        self.session_title.setText(session.text() if session else self.t("New session"))
         self.session_title.setToolTip(escape(self.session_title.text()))
         self.render_run()
         self.update_controls()
@@ -1498,7 +1759,7 @@ class Desktop(QMainWindow):
     def update_controls(self):
         idle = self.worker is None
         self.change_workspace_button.setToolTip(
-            "Choose the directory used by new runs." if idle else "Finish or cancel the active run to change the workspace."
+            self.t("Choose the directory used by new runs." if idle else "Finish or cancel the active run to change the workspace.")
         )
         for widget in (self.change_workspace_button, self.send_button, self.submit_button, self.task_button, self.request,
                        self.task_permissions.parent(), self.stepwise, self.chat_permissions.parent(), self.model_button):
@@ -1511,45 +1772,142 @@ class Desktop(QMainWindow):
         self.chat_actions.setEnabled(idle)
         self.review_chat_button.setEnabled(idle and has_preview)
         elsewhere = not idle and self.session != self.job_session
-        self.cancel_button.setText("Return to run" if elsewhere else "Cancel run")
+        self.cancel_button.setText(self.t("Return to run" if elsewhere else "Cancel run"))
+        self.cancel_button.setVisible(not idle and (elsewhere or self.job_kind != "chat"))
         self.cancel_button.setEnabled(not idle and (elsewhere or self.job_kind != "chat") and not self.cancelled.is_set())
+
+    def welcome(self):
+        def link(target, text):
+            return f'<a style="color:{self.colors["accent"]}" href="{target}">{escape(self.t(text))}</a>'
+
+        examples = "".join(f'<p>{link("example:" + name, text)}</p>' for name, text in EXAMPLES.items())
+        return (
+            f'<h3>{self.t("What would you like to do?")}</h3>'
+            f'<p>{self.t("Your workspace is the starting folder for commands.")} '
+            f'{link("setup:workspace", "Choose a different folder")}</p>'
+            f'<p><b>{self.t("Try an example")}</b><br>'
+            f'{self.t("Select one to fill the input. You decide when to send or review it.")}</p>'
+            f'{examples}<p>{link("example:direct", "Try git --version without a model")}</p>'
+            f'<p><b>{self.t("What the model receives")}</b> · {link("setup:model", "Choose a model")}<br>'
+            + self.t("The selected service may receive your request, recent chat, references, workspace paths and filenames. "
+                     "Planning and corrections may also include tool help and excerpts of command output.") + "</p>"
+        )
+
+    def open_chat_link(self, url):
+        if url.scheme() == "run" and url.path() in self.run_items:
+            item = self.run_items[url.path()]
+            self.timeline.setCurrentItem(item)
+            self.timeline.scrollToItem(item)
+            self.timeline.setFocus()
+        elif self.worker is not None:
+            return
+        elif url.toString() == "setup:workspace":
+            self.change_workspace()
+        elif url.toString() == "setup:model":
+            self.configure_model()
+        elif url.scheme() == "example":
+            direct = url.path() == "direct"
+            if not direct and url.path() not in EXAMPLES:
+                return
+            target = self.command_line if direct else self.question
+            if target.text() and (direct or target.text() not in [self.t(example) for example in EXAMPLES.values()]):
+                self.statusBar().showMessage(self.t("Clear your draft before selecting an example."), 4000)
+                return
+            if direct:
+                self.tabs.setCurrentIndex(2)
+            target.setText("git --version" if direct else self.t(EXAMPLES[url.path()]))
+            target.setFocus()
+
+    def result_card(self, item):
+        role = Qt.ItemDataRole.UserRole + 2
+        run = item.data(0, role)
+        steps = [item.child(i).data(0, role) for i in reversed(range(item.childCount()))] or [run]
+        outcome = steps[-1] if run["events"][-1]["event"] == "step_stopped" else run
+        color, title = result_heading(outcome, self.t)
+        parts = []
+        failure = failure_summary(outcome, self.t)
+        if failure:
+            parts.append(failure)
+        for step in steps:
+            key = step["id"]
+            event = step["events"][-1]["event"]
+            result = self.file_results.get(run["id"], {}).get(key)
+            if result:
+                parts.append(file_excerpt(*result[:2], self.t))
+                continue
+            if step["phase"] == "completed" and key in self.step_summaries:
+                for template, values in self.step_summaries[key]:
+                    parts.append(excerpt(self.t(template).format(**values)))
+                continue
+            if event == "workspace_verified":
+                parts.append(excerpt("\n".join(change["path"] for change in step["changes"])))
+            if key in self.stream_previews:
+                stdout, stderr = self.stream_previews[key]
+                if step["phase"] == "failed" and step is not outcome:
+                    continue
+                preview = (stderr or stdout) if step["phase"] == "failed" else (stdout or stderr)
+                if preview:
+                    parts.append(preview)
+                elif event == "exited":
+                    parts.append(self.t("No output."))
+        detail = "<br>".join(escape(part).replace("\n", "<br>") for part in parts[:4])
+        if len(parts) > 4:
+            detail += "<br>…"
+        colors = self.colors
+        return (f'<table width="100%" cellspacing="0" cellpadding="10" bgcolor="{colors[color]}"><tr><td>'
+                f'<b style="color:{colors[color + "_text"]}">{escape(title)}</b>'
+                f'<br>{escape(excerpt(item.text(0)))}' + ("<br>" + detail if detail else "") +
+                f'<br><a style="color:{colors["accent"]}" href="run:{run["id"]}">{self.t("View run details")}</a>'
+                '</td></tr></table>')
 
     def render_chat(self):
         scroll = self.chat_output.verticalScrollBar()
         position = scroll.value()
         follow = self.chat_view_session != self.session or scroll.maximum() - position <= 16
         self.chat_view_session = self.session
-        turns = []
+        results = {}
+        recent = [key for key in self.result_turns if key in self.run_items
+                  and not self.run_items[key].data(0, Qt.ItemDataRole.UserRole + 2)["live"]][-12:]
+        for key in recent:
+            results.setdefault(self.result_turns[key], []).append(self.result_card(self.run_items[key]))
+        turns = results.pop(None, [])
         accent = self.colors["accent"]
         draft = self.chat_drafts.get(self.session)
         history = draft.history if draft else self.state.chat_turns(self.session)
         task_turn = self.chat_task_turns.get(self.session)
-        self.review_plan_button.setVisible(bool(history and task_turn and history[0]["run_id"] == task_turn))
+        offer = bool(history and task_turn and history[0]["run_id"] == task_turn)
+        self.review_plan_button.setVisible(offer)
+        self.plan_hint.setVisible(offer)
         for turn in reversed(history):
             reply = json.loads(turn["answer"])
             question = escape(turn["question"]).replace("\n", "<br>")
             answer = escape(reply["explanation"]).replace("\n", "<br>")
-            turns.append(f'<p style="color:{accent}"><b>You</b><br>{question}</p>'
+            turns.append(f'<p style="color:{accent}"><b>{self.t("You")}</b><br>{question}</p>'
                          f'<p><b>Shell Agent</b><br>{answer}</p>')
             command = reply.get("command")
             if command:
                 preview = display_command(command) if isinstance(command, list) else command
-                turns.append('<p style="margin-bottom:2px"><b>Command preview</b></p>')
+                turns.append(f'<p style="margin-bottom:2px"><b>{self.t("Command preview")}</b></p>')
                 turns.append(command_block(preview, self.colors))
+            turns.extend(results.get(turn["run_id"], []))
         if draft:
             question = escape(draft.question).replace("\n", "<br>")
-            turns.append(f'<p style="color:{accent}"><b>You</b><br>{question}</p>')
+            turns.append(f'<p style="color:{accent}"><b>{self.t("You")}</b><br>{question}</p>')
             answer = escape(draft.answer).replace("\n", "<br>")
             if not answer and not self.chat_status.get(self.session):
-                answer = f'<span style="color:{self.colors["muted"]}">Waiting for {self.model.service.label}…</span>'
+                waiting = self.t("Waiting for {name}…").format(name=self.model.service.label)
+                answer = f'<span style="color:{self.colors["muted"]}">{escape(waiting)}</span>'
             if answer:
                 turns.append(f'<p><b>Shell Agent</b><br>{answer}</p>')
-        self.chat_output.setHtml("".join(turns))
-        if follow:
+        self.chat_output.setHtml("".join(turns) if turns else self.welcome())
+        if not turns:
+            scroll.setValue(0)
+        elif follow:
             self.chat_output.moveCursor(QTextCursor.MoveOperation.End)
         else:
             scroll.setValue(position)
-        self.chat_notice.setText(self.chat_status.get(self.session, ""))
+        notice = self.chat_status.get(self.session, "")
+        self.chat_notice.setText(chinese_notice(notice) if self.t is chinese else notice)
         self.chat_notice.setVisible(bool(self.chat_notice.text()))
 
     def render_run(self, *_args):
@@ -1557,6 +1915,17 @@ class Desktop(QMainWindow):
         run = item.data(0, Qt.ItemDataRole.UserRole + 2) if item is not None else None
         root = (item.parent() or item).data(0, Qt.ItemDataRole.UserRole + 2) if item is not None else None
         self.remove_run_button.setEnabled(root is not None and not root["live"])
+        self.review_guide.setVisible(run is None)
+        if run is None:
+            steps = (
+                ("1. Review the plan", "Ask a question or describe a task in Chat. Review plan shows the first step and its access. Nothing runs yet."),
+                ("2. Approve one step", "Check the exact command, folder and file or network access. Approve once applies only to this step. You can decline."),
+                ("3. Check the result", "Results appear in Chat. View run details opens the full output here. Saving changes from a private copy requires another approval."),
+            )
+            self.review_guide.setHtml("".join(
+                f'<p style="color:{self.colors["accent"]}"><b>{self.t(name)}</b></p>'
+                f'<p>{self.t(note)}</p>' for name, note in steps
+            ))
         reviewing_task = (self.pending is not None and self.pending_review_item is not None
                           and self.session == self.job_session and run is not None and run["task_id"] == self.run_id)
         eligible = reviewing_task and item == self.pending_review_item
@@ -1571,7 +1940,7 @@ class Desktop(QMainWindow):
         outcome = run
         if run and run["events"] and run["events"][-1]["event"] == "step_stopped" and item.childCount():
             outcome = item.child(0).data(0, Qt.ItemDataRole.UserRole + 2)
-        failure = failure_summary(outcome) if outcome is not None else ""
+        failure = failure_summary(outcome, self.t) if outcome is not None else ""
         self.run_failure.setText(failure)
         self.run_failure.setVisible(bool(failure))
         self.review_context.setVisible(item is not None and not eligible)
@@ -1580,25 +1949,26 @@ class Desktop(QMainWindow):
         else:
             context = item.text(0) if eligible else f"{item.text(0)} · {item.text(1)}"
             if Path(run["workspace"]) != self.workspace:
-                context += f"\nWorkspace  ·  {run['workspace']}"
+                context += f"  ·  {self.t('Host workspace')}  ·  {run['workspace']}"
             self.review_context.setText(context)
+            self.review_context.setToolTip(item.toolTip(0))
         self.review_permissions.setVisible(eligible)
         self.review_preview.setVisible(eligible)
         spec = json.loads(self.pending[1]) if eligible else {}
         self.copy_review_button.setVisible("executable" in spec)
         if eligible:
             prompt, preview = self.pending
-            self.review_title.setText(prompt)
+            self.review_title.setText(self.t(prompt))
             if self.rendered_review != preview:
-                self.review_permissions.setText(review_permissions(spec))
+                self.review_permissions.setText(review_permissions(spec, self.t))
                 self.review_permissions.setProperty("host", spec.get("policy") == "host")
                 self.review_permissions.style().unpolish(self.review_permissions)
                 self.review_permissions.style().polish(self.review_permissions)
-                self.review_preview.setHtml(review_document(spec, self.colors))
+                self.review_preview.setHtml(review_document(spec, self.colors, self.t))
                 self.review_preview.moveCursor(QTextCursor.MoveOperation.Start)
                 self.rendered_review = preview
         else:
-            title = "Review & output"
+            title = "Review & output" if run else "Before you run anything"
             if answering_task:
                 title = "Clarification needed"
             elif reviewing_task:
@@ -1610,42 +1980,49 @@ class Desktop(QMainWindow):
                     "unsupported": "Operation unavailable", "timed_out": "Time limit reached",
                     "outcome_unknown": "Result unknown", "failed": "What went wrong",
                 }.get(outcome["phase"], title)
-            self.review_title.setText(title)
+            self.review_title.setText(self.t(title))
             self.rendered_review = None
         choosing_host = spec.get("decision") == "host_review_required"
         self.host_review.setVisible(choosing_host)
-        self.approve.setVisible(not choosing_host)
+        self.approve.setVisible(eligible and not choosing_host)
+        self.decline.setVisible(eligible)
         self.approve.setEnabled(eligible and not choosing_host)
         self.decline.setEnabled(eligible)
         message = ""
         if run is not None:
-            message = self.live.get(run["id"], "")
+            for entry in self.live.get(run["id"], ()):
+                if isinstance(entry, str):
+                    message += (chinese_notice(entry) if self.t is chinese else entry) + "\n"
+                else:
+                    stdout, stderr = entry
+                    message += format_stream("stdout", stdout, translate=self.t)
+                    message += format_stream("stderr", stderr, translate=self.t)
             last_event = run["events"][-1] if run["events"] else None
             if (run["id"] != run["task_id"] and last_event
                     and last_event["event"] in {"exited", "timed_out", "cancelled"} and last_event["result"] is not None):
-                message += f'Exit {last_event["result"]}'
+                message += f'{self.t("Exit")} {last_event["result"]}'
             if (last_event and last_event["event"] == "unsupported" and last_event["details"]
                     and json.loads(last_event["details"]).get("reason") == "outside_restricted_scope"):
-                self.review_title.setText("Command blocked")
-                message = ("This command is outside the restricted execution policy.\n\n"
-                           "No approval was requested and no process was started.")
+                self.review_title.setText(self.t("Command blocked"))
+                message = (self.t("This command is outside the restricted execution policy.") + "\n\n" +
+                           self.t("No approval was requested and no process was started."))
             if not message and run["id"] != run["task_id"]:
                 result = self.file_results.get(run["task_id"], {}).get(run["id"])
                 if result:
                     message = result[2]
             if not message:
                 message = "\n".join(
-                    f'{event["time"]}  ' + (f'Exit {event["result"]}' if event["event"] == "exited"
-                                           else event["event"].replace("_", " ")) for event in run["events"]
+                    f'{event["time"]}  ' + (f'{self.t("Exit")} {event["result"]}' if event["event"] == "exited"
+                                           else self.t(event["event"].replace("_", " "))) for event in run["events"]
                 )
             if run.get("changes"):
                 message += "\n\n" + "\n".join(
-                    f"{item['status']} · {item['action']} {item['path']}" for item in run["changes"]
+                    f"{self.t(item['status'])} · {self.t(item['action'])} {item['path']}" for item in run["changes"]
                 )
         message = message.removesuffix("\n")
         if self.output.toPlainText() != message:
             self.output.setPlainText(message)
-            self.output.moveCursor(QTextCursor.MoveOperation.End)
+            self.output.moveCursor(QTextCursor.MoveOperation.Start if failure else QTextCursor.MoveOperation.End)
         self.render_file_results(run, eligible)
 
     def render_file_results(self, run, reviewing):
@@ -1663,12 +2040,12 @@ class Desktop(QMainWindow):
         available = bool(results) and not reviewing
         raw = self.raw_output_button.isChecked()
         self.raw_output_button.setVisible(available)
-        self.raw_output_button.setText("Show file results" if raw else "Show raw output")
+        self.raw_output_button.setText(self.t("Show file results" if raw else "Show raw output"))
         show_summary = run is not None and run_id == run["task_id"] and run["phase"] == "executed"
-        self.output.setVisible(not reviewing and (not available or raw or show_summary))
+        self.output.setVisible(run is not None and not reviewing and (not available or raw or show_summary))
         self.file_results_view.setVisible(available and not raw)
         if available and not raw:
-            document = "".join(file_result_document(action, payload, self.colors) for action, payload, _ in results)
+            document = "".join(file_result_document(action, payload, self.colors, self.t) for action, payload, _ in results)
             view = run_id, document
             if view != self.rendered_file_results:
                 self.file_results_view.setHtml(document)
@@ -1680,6 +2057,7 @@ class Desktop(QMainWindow):
             self.cancel()
             QTimer.singleShot(80, self.close)
         else:
+            QApplication.instance().removeTranslator(self.qt_text)
             super().closeEvent(event)
 
 
@@ -1692,14 +2070,17 @@ def main(*, workspace=None, choose_workspace=False):
     app = QApplication(sys.argv[:1])
     app.setWindowIcon(QIcon(str(Path(__file__).parent / "assets" / "shell-agent.png")))
     app.setStyle("Fusion")
-    if workspace is None and choose_workspace:
-        selected = QFileDialog.getExistingDirectory(None, "Choose a Shell Agent workspace", str(Path.home()))
-        if not selected:
-            return 0
-        workspace = Path(selected)
-    workspace = (workspace or Path.cwd()).resolve()
     state = State()
     try:
+        if workspace is None and choose_workspace:
+            settings = QSettings(str(state.folder / "desktop.ini"), QSettings.Format.IniFormat)
+            t = chinese if language(settings) == "zh" else str
+            title = t("Choose a workspace · the folder where commands start. You can change it later.")
+            selected = QFileDialog.getExistingDirectory(None, title, str(Path.home()))
+            if not selected:
+                return 0
+            workspace = Path(selected)
+        workspace = (workspace or Path.cwd()).resolve()
         window = Desktop(workspace, state)
         window.show()
         return app.exec()

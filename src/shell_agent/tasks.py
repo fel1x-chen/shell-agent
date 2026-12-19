@@ -828,7 +828,7 @@ class TaskBudget:
 def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
                  expected_report=None, expected_output=None, host=False, cancelled=None, sandbox=None,
                  rag="improved", clarify=None, api_key=None, on_file_result=None, planner_context=None,
-                 workspace_write=False, editable=False, write_step=None, offer_host=False):
+                 workspace_write=False, editable=False, write_step=None, offer_host=False, on_step_result=None):
     from openai import OpenAIError
     from .providers import provider_error
     from pydantic import ValidationError
@@ -1047,6 +1047,9 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         code = apply_plan(step, plan, confirm, show, writer_for(step), observed=observed, host=host, file_cache=file_cache,
                           workspace_write=workspace_write, correction=correction, editable=editable, offer_host=offer_host,
                           cancelled=cancelled, sandbox=sandbox, on_file_result=on_file_result, user_request=task_details)
+        if on_step_result is not None:
+            for result in observed[first_result:]:
+                on_step_result(step.id, result)
         if cancelled.expired():
             return cancel_planning(run, show, cancelled)
         if (code and not cancelled() and not plan.diagnose_failure and plan.operation == "command"
