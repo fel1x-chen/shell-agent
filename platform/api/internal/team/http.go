@@ -58,6 +58,7 @@ func transaction(db *sql.DB) func(operation) gin.HandlerFunc {
 func Register(v1 *gin.RouterGroup, db *sql.DB, planner Planner) {
 	handle := transaction(db)
 	v1.POST("/projects/:project/runs", serve(func(q *request) (any, error) { return q.submit(db, planner) }))
+	v1.GET("/projects/:project/inbox", handle((*request).inbox))
 	v1.GET("/runs/:run", handle((*request).inspect))
 	v1.POST("/runs/:run/revisions", handle((*request).revise))
 	v1.POST("/runs/:run/decisions", handle((*request).decide))

@@ -61,6 +61,17 @@ class TeamAPI(unittest.TestCase):
 
 
 class TeamReview(TeamAPI):
+    def test_inbox_requires_project_review_and_excludes_self(self):
+        path = self.submit()
+        inbox = "/projects/support/inbox"
+        for actor in ("mallory", "auditor", "admin"):
+            self.call(actor, inbox, status=403)
+        item = {"run_id": path.split("/")[-1], "revision": 1, "requester_id": "alice"}
+        self.assertNotIn(item, self.call("alice", inbox)["runs"])
+        self.assertEqual(self.call("bob", inbox)["runs"][0], item)
+        self.call("bob", path + "/decisions", decision(self.inspect_run(path), "decline"))
+        self.assertNotIn(item, self.call("bob", inbox)["runs"])
+
     def submit(self, key=None):
         run = self.call("alice", SUBMIT, PROPOSAL, key=key or uuid4().hex, status=201)
         self.assertEqual((run["revision"], run["state"]), (1, "pending_review"))

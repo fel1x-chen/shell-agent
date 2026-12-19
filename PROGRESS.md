@@ -2,6 +2,8 @@
 
 ## 2026-12-20
 
+P5 `platform/api/retention.sql` removed old raw arguments, review bytes and streams on a fresh MySQL 8.4 volume. [Two retention tests](platform/tests/test_retention.py) kept redacted decisions and rejected late restoration. `platform/client/client.py` reports expired payloads. [Eight API cases](platform/tests/test_team.py) passed including the new reviewer-only inbox.
+
 P4 [quota tests](platform/api/internal/quota/quota_test.go) admitted 7 of 64 callers per budget. The [API drill](platform/tests/test_outages.py) waited for Redis health, admitted 20 of 33 calls, preserved retries and allowed direct submissions and cancellation during an outage. The public awk note took 11.1 µs to attach in the planner container (best of five 100,000-call runs). Kept it in process.
 
 P4 `platform/api/internal/outbox/` and `003_outbox.sql` recovered an approval committed with RabbitMQ stopped. [The outage drill](platform/tests/test_outages.py) observed the same pending row marked published only after recovery. The Redis restart initially returned 503 while the connection was unavailable.

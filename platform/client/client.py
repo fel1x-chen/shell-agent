@@ -50,6 +50,10 @@ def request(path, body=None, key=None):
 
 
 def show(run_id, result):
+    if result["run_id"] == run_id and result.get("payload_expired") is True:
+        if any(field in result for field in ("review_base64", "review_sha256", "result")):
+            raise SystemExit("Expired run still contains a review or output.")
+        return {**summary(result), "payload_expired": True}
     if (result["run_id"] == run_id and not result.get("review_base64")
             and result["state"] in {"preparing", "preparation_failed", "cancelled"}):
         return summary(result)

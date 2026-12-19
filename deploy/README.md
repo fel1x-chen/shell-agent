@@ -68,6 +68,17 @@ SHELL_TEAM_LIVE=1 SHELL_TEAM_PLAN_TEST=1 PYTHONPATH=src:platform/runner python3 
 
 The tests run the HTTP services, approvals and real isolated processes. They measure workflow behavior with known proposals. They do not measure model accuracy. Use the same Compose files when stopping the services.
 
+## Retention
+
+Run [the retention query](../platform/api/retention.sql) daily in a fresh MySQL session. The database does not schedule it automatically. It clears arguments, review payloads and captured output for eligible revisions at least 24 hours after their last event. Active preparation and execution are preserved. The audit keeps revision digests, identities, decisions and outcomes. A late report can resolve an unknown attempt only until cleanup.
+
+Use the same Compose project name and file arguments used to start the database.
+
+```sh
+docker compose --env-file deploy/.local/database.env -f deploy/compose.yaml exec -T mysql \
+  sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u shell_team shell_team' < platform/api/retention.sql
+```
+
 ## Delivery and quotas
 
 Add `-f deploy/reliability.yaml` to the same Compose command. On an existing P2 or P3 database apply [003_outbox.sql](../platform/api/migrations/003_outbox.sql) once first. Regenerate local credentials with `devtokens` and restart the API and planner together. RabbitMQ persists its queue on the local broker volume. The demo uses a single broker account on loopback. Keep the generated files private.

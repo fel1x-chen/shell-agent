@@ -15,14 +15,15 @@ import (
 )
 
 type run struct {
-	ID        string          `json:"run_id"`
-	Project   string          `json:"project_id"`
-	Requester string          `json:"requester_id"`
-	Revision  int32           `json:"revision"`
-	State     string          `json:"state"`
-	Review    []byte          `json:"review_base64,omitempty"`
-	Digest    string          `json:"review_sha256,omitempty"`
-	Result    json.RawMessage `json:"result,omitempty"`
+	ID             string          `json:"run_id"`
+	Project        string          `json:"project_id"`
+	Requester      string          `json:"requester_id"`
+	Revision       int32           `json:"revision"`
+	State          string          `json:"state"`
+	Review         []byte          `json:"review_base64,omitempty"`
+	Digest         string          `json:"review_sha256,omitempty"`
+	Result         json.RawMessage `json:"result,omitempty"`
+	PayloadExpired bool            `json:"payload_expired,omitempty"`
 
 	workspace                string
 	verification             string
@@ -187,6 +188,7 @@ func (q *request) prior(project, key, hash string) (any, error) {
 }
 
 func (q *request) newRevision(r *run, p proposal, event string) (any, error) {
+	r.PayloadExpired = false
 	if p.Workspace == "count" {
 		r.Review, r.Digest = nil, ""
 		argv, err := json.Marshal(p.Argv)
@@ -254,6 +256,7 @@ func (q *request) load(id string, lock bool) (*run, error) {
 		}
 	}
 	if r.Review == nil {
+		r.PayloadExpired = candidate == nil
 		return r, nil
 	}
 	s, err := review.Verify(r.Review, r.Digest)

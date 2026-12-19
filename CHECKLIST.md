@@ -168,7 +168,8 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 ### P5 · Pilot acceptance
 
 - [ ] Reproduce the Compose deployment and runner setup on a clean machine. Verify private service access, secret handling, resource limits and cleanup.
-- [ ] Test expiry of stored specifications and output. Confirm the redacted audit retains decisions and outcomes without raw payloads.
+- [x] [Expire stored specifications and output](platform/api/retention.sql). [Verify](platform/tests/test_retention.py) that the redacted audit retains decisions and outcomes without raw payloads.
+- [x] Provide the [review inbox](platform/api/internal/team/inbox.go) for the load test. [Check access and removal after a decision](platform/tests/test_team.py).
 - [ ] Add Prometheus metrics and Grafana dashboards. Exercise worker outage and planner failure alerts.
 - [ ] Run unit, service integration and cross-language tests in CI. Run real isolation tests separately on a capable Linux host.
 - [ ] Publish query plans, API load results, model accuracy, approval integrity and failure drills with the exact commit and environment. Block the pilot on unauthorized access, duplicate launch or false verification.
