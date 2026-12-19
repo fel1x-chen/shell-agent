@@ -9,13 +9,13 @@ import sys
 from typing import Literal
 
 from openai import OpenAI, OpenAIError
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_core import from_json
 
 from .command_input import display_command, parse_command_line
 from .output_files import OutputFile, declared_files
 from .file_intent import chat_request, deletion_question, overwrite_request
-from .planner import cmdlet_issue, sandbox_output_instructions, shell_guidance
+from .planner import sandbox_output_instructions, shell_guidance, windows_command_issue
 from .providers import DEEPSEEK_MODEL, provider_error, select_model
 from .retrieval import add_references, retrieve, semantic_index
 from .tasks import needs_host_permissions, requested_host_data, run_command, sandbox_backend
@@ -143,7 +143,7 @@ def requests_pipeline(question):
 def preview_issue(result, paths, pipeline, *, host, workspace_write=False, read_only=True):
     if result.command is None:
         return None
-    if issue := cmdlet_issue(result.command, platform.system()):
+    if issue := windows_command_issue(result.command, platform.system()):
         return issue
     if paths and omits_workspace_file(result, paths):
         return "The previous command lost part of a literal filename. Copy every exact path."
@@ -350,12 +350,18 @@ def ask(state, session, client, question, *, model=None, workspace=None, rag=Tru
     messages.append({"role": "user", "content": current_message})
     if notes:
         add_references(messages, notes)
-    result = reply(client, messages, model=model, on_text=on_text, offer_tasks=offer_tasks)
     scope = dict(host=host, workspace_write=workspace_write, read_only=require_isolation)
-    issue = preview_issue(result, exact_paths, pipeline, **scope)
+    try:
+        result = reply(client, messages, model=model, on_text=on_text, offer_tasks=offer_tasks)
+    except ValidationError:
+        issue = ("Return only a JSON object matching the original example. Use an array of literal strings "
+                 "or null for command. Escape backslashes in JSON strings.")
+    else:
+        issue = preview_issue(result, exact_paths, pipeline, **scope)
+        if issue:
+            context["previous_proposal"] = result.command
     if issue:
         context["correction"] = issue
-        context["previous_proposal"] = result.command
         messages[-1]["content"] = json.dumps({"current_message": question, **context}, ensure_ascii=False)
         result = reply(client, messages, model=model, on_text=on_text, offer_tasks=offer_tasks)
         if issue := preview_issue(result, exact_paths, pipeline, **scope):

@@ -90,6 +90,7 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 - [ ] Check literal paths, basename output, prefix matching and pipeline form against fresh bilingual cases. Recheck the 90% first-command target on the release candidate.
 - [x] [Ask for missing deletion rules](tests/test_overwrite.py) on ambiguous file cleanup requests. Preserve explicit targets, follow-ups and non-destructive questions.
 - [ ] Recheck cmdlet invocation, filename exclusions, OS version, pipeline form and explanation language on both platforms.
+- [x] Bound [malformed reply recovery](tests/test_chat_preview.py) and reject [unsupported Windows interpreters](tests/test_providers.py) before presenting a model-generated command.
 - [x] Measure fixed command outcomes on Windows and Linux. [Restricted Git, host, private workspace, export and refusals](tests/test_command_field.py).
 - [ ] Add a real preview-to-result screenshot and verify that GitHub metadata, supported shells and permission descriptions match the release.
 - [ ] Refresh the GitHub landing page, contributor guidance, issue forms and regression checks. Verify the pushed revision.

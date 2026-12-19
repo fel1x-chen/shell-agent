@@ -5,6 +5,8 @@ from hashlib import sha256
 import os
 from urllib.parse import urlsplit
 
+from pydantic import ValidationError
+
 if os.name == "nt":
     from keyring.backends.Windows import WinVaultKeyring, pywintypes
     from keyring.errors import KeyringError
@@ -133,6 +135,8 @@ def select_model(model=None, provider="deepseek", base_url=None):
 
 
 def provider_error(action, error):
+    if isinstance(error, ValidationError):
+        return f"{action} failed. The model returned an invalid response format. Try again or switch models."
     status = getattr(error, "status_code", None)
     advice = {
         400: "Check that the model supports Chat Completions and the requested output format.",

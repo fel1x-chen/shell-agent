@@ -24,17 +24,25 @@ from .workspace_files import FileRequest, WorkspaceReadPath
 
 def shell_guidance(system):
     if system == "Windows":
-        return (" Windows PowerShell cmdlets are not executables. Always pass a cmdlet invocation as one "
+        return (" CMD and .bat/.cmd files are unavailable. Windows PowerShell cmdlets are not executables. "
+                "Always pass a cmdlet invocation as one "
                 "script to powershell -NoProfile -NonInteractive -Command. Use PowerShell 5.1 syntax. "
+                "For basenames return Name including the extension, unless the user asks for stems. "
+                "Sort numeric text by casting values to numbers before comparing them. "
                 "For file exclusions filter the results with Where-Object on Name. Get-ChildItem -Exclude "
-                "on a directory without a wildcard can return nothing. For a username only, omit the domain.")
+                "on a directory without a wildcard can return nothing. For username only, use "
+                "[Environment]::UserName since whoami includes the domain.")
     return (" To identify an OS release read /etc/os-release. uname reports the kernel. "
             "For regular files use find -type f, since a glob can also match directories.")
 
 
-def cmdlet_issue(argv, system):
-    if (system == "Windows" and re.fullmatch(r"[A-Z][a-z]+-[A-Z][A-Za-z0-9]*", argv[0])
-            and shutil.which(argv[0]) is None):
+def windows_command_issue(argv, system):
+    if system != "Windows":
+        return None
+    program = Path(argv[0])
+    if program.stem.lower() == "cmd" or program.suffix.lower() in {".bat", ".cmd"}:
+        return "CMD and batch files are unavailable. Use a native executable or Windows PowerShell."
+    if re.fullmatch(r"[A-Z][a-z]+-[A-Z][A-Za-z0-9]*", argv[0]) and shutil.which(argv[0]) is None:
         return ("That name is not an installed executable. For a PowerShell cmdlet, use powershell "
                 "-NoProfile -NonInteractive -Command with the entire script as one argument.")
 
@@ -495,7 +503,7 @@ def plan_task(request: str, model: Model | str | None, *, previous=None, session
     had_outputs = bool(proposal.output_files)
 
     def check_proposal(plan):
-        if plan.argv and (issue := cmdlet_issue(plan.argv, system)):
+        if plan.argv and (issue := windows_command_issue(plan.argv, system)):
             raise ValueError(issue)
         if had_outputs or plan.output_files:
             declared_files(task_text, plan.output_files)

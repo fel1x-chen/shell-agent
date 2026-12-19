@@ -104,7 +104,7 @@ class ProviderTests(unittest.TestCase):
         model = select_model(provider="openai")
         cmdlet = json.dumps({"operation": "command", "argv": ["Get-Date"]})
         issue = "This cmdlet requires PowerShell."
-        with patch("shell_agent.planner.cmdlet_issue", return_value=issue), patch(
+        with patch("shell_agent.planner.windows_command_issue", return_value=issue), patch(
             "shell_agent.planner.model_content", return_value=cmdlet
         ) as request:
             with self.assertRaisesRegex(ValueError, "requires PowerShell"):

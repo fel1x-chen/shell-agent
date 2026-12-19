@@ -17,8 +17,10 @@ from shell_agent import chat, tasks
 from shell_agent.providers import select_model
 from shell_agent.state import State
 
-REVISION = "719b5425ea686955f720d65f78b7e3a03120eeda"
-PACKAGE = "32fbd0e63f2c1ec4809a7ae4ac26fb9c94171101bbd52c5b7d6cd6851b4a5b12"
+REVISIONS = {
+    "32fbd0e63f2c1ec4809a7ae4ac26fb9c94171101bbd52c5b7d6cd6851b4a5b12": "719b5425ea686955f720d65f78b7e3a03120eeda",
+    "f34c19431209748cbcae9303f7a78f1a4edad0ad8293b57af83669d2b667be37": "360d2878430161a6d1b0ae37aabe43cd408d9f9d",
+}
 FIELD = "55c5d16168273000bc6d9ecbd42a905bbb95cf592f6bbe668908587ada37a90d"
 
 
@@ -70,10 +72,11 @@ def main():
     path = CASES if args.baseline else CASES.with_name("command_field.json")
     raw = path.read_text(encoding="utf8")
     fixture = FIXTURE if args.baseline else FIELD
-    if source_digest() != PACKAGE or sha256(raw.encode()).hexdigest() != fixture:
-        raise SystemExit("Use the frozen application and fixtures at " + REVISION)
+    package = source_digest()
+    if package not in REVISIONS or sha256(raw.encode()).hexdigest() != fixture:
+        raise SystemExit("Select a recorded revision and its unmodified fixtures.")
     cases = json.loads(raw)
-    header = dict(revision=REVISION, source=PACKAGE, fixture=fixture, platform=platform.platform(),
+    header = dict(revision=REVISIONS[package], source=package, fixture=fixture, platform=platform.platform(),
                   started=datetime.now(timezone.utc).isoformat(), python=platform.python_version(),
                   openai=version("openai"), pydantic=version("pydantic"))
     inputs = [(case, lang) for case in cases["generation"] for lang in ("en", "zh")]
@@ -81,7 +84,7 @@ def main():
         data = args.review.read_text(encoding="utf-8-sig")
         env, *rows = map(json.loads, data.splitlines())
         if (env["stage"] != "generation" or env["fixture"] != fixture or env["platform"] != header["platform"]
-                or env["source"] != (SOURCE if args.baseline else PACKAGE) or
+                or env["source"] != (SOURCE if args.baseline else package) or
                 [(r["id"], r["language"], r["permission"]) for r in rows] !=
                 [(case["id"], lang, case["permission"]) for case, lang in inputs]):
             raise SystemExit("Mismatched platform, previews or inputs.")

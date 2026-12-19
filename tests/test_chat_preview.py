@@ -14,13 +14,15 @@ from shell_agent.state import State
 class ChatPreviewTests(unittest.TestCase):
     def test_unavailable_cmdlet_gets_one_script_correction_and_keeps_request_language(self):
         from shell_agent.chat import ChatReply
-        from shell_agent.planner import cmdlet_issue
+        from shell_agent.planner import windows_command_issue
 
         direct = ["Rename-Item", "-LiteralPath", "项目 42.txt", "-NewName", "summary.txt"]
         script = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
                   "Rename-Item -LiteralPath '项目 42.txt' -NewName 'summary.txt'"]
         with patch("shell_agent.planner.shutil.which", return_value="installed.exe"):
-            self.assertIsNone(cmdlet_issue(["My-Tool", "--version"], "Windows"))
+            self.assertIsNone(windows_command_issue(["My-Tool", "--version"], "Windows"))
+        self.assertIsNone(windows_command_issue(["cmd"], "Linux"))
+        self.assertIn("PowerShell", windows_command_issue(["cmd.exe", "/c", "ver"], "Windows"))
         with TemporaryDirectory() as tmp, patch("shell_agent.chat.platform.system", return_value="Windows"):
             workspace = Path(tmp)
             (workspace / "项目 42.txt").touch()
@@ -46,6 +48,24 @@ class ChatPreviewTests(unittest.TestCase):
             self.assertEqual(mentioned_workspace_files("Read 项目 42.json. Then print v[8].md.", workspace),
                              ["项目 42.json", "v[8].md"])
             self.assertEqual(mentioned_workspace_files("Read raw.txt.bak", workspace), [])
+
+    def test_schema_repair_cannot_skip_normal_preview_checks(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        with patch("shell_agent.chat.OpenAI") as client:
+            state = State(Path(folder.name))
+            self.addCleanup(state.db.close)
+            sid = state.manage("new")
+            create = client.chat.completions.create
+            create.side_effect = [SimpleNamespace(choices=[SimpleNamespace(
+                message=SimpleNamespace(content=value))]) for value in (
+                    '{"command":"git status","explanation":"Wrong type"}',
+                    '{"command":["cat","names.txt"],"explanation":"Missing pipe"}',
+                )]
+            result, _ = ask(state, sid, client, "Show a shell pipeline to sort names.txt.", rag=False)
+            self.assertEqual(create.call_count, 2)
+            self.assertIsNone(result.command)
+            self.assertNotIn("git status", state.chat_turns(sid)[0]["answer"])
 
     def test_requested_pipeline_gets_only_one_correction(self):
         from shell_agent.chat import ChatReply, preview_issue, requests_pipeline
@@ -264,6 +284,7 @@ class ChatPreviewTests(unittest.TestCase):
             contents = [
                 '{"command":["git","--version"],"explanation":"Preview."}',
                 '{"command":"git --version","explanation":"Invalid"}',
+                '{"command":"git --version","explanation":"Still invalid"}',
                 '{"command":null,"explanation":"DeepSeek Flash."}',
             ]
             create.side_effect = [SimpleNamespace(choices=[SimpleNamespace(
@@ -278,7 +299,10 @@ class ChatPreviewTests(unittest.TestCase):
                 self.assertIn("No pending command preview.", printed)
                 self.assertIn("Configured model: deepseek-flash (DeepSeek)", printed)
                 self.assertIn("DeepSeek Flash.", printed)
-                self.assertEqual(create.call_count, 3)
+                self.assertEqual(create.call_count, 4)
+                retry = json.loads(create.call_args_list[2].kwargs["messages"][-1]["content"])
+                self.assertIn("correction", retry)
+                self.assertNotIn("previous_proposal", retry)
                 self.assertEqual(create.call_args.kwargs["model"], "deepseek-flash")
                 messages = create.call_args.kwargs["messages"]
                 self.assertIn("DeepSeek deepseek-flash", messages[0]["content"])
