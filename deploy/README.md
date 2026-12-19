@@ -67,3 +67,21 @@ SHELL_TEAM_LIVE=1 SHELL_TEAM_PLAN_TEST=1 PYTHONPATH=src:platform/runner python3 
 ```
 
 The tests run the HTTP services, approvals and real isolated processes. They measure workflow behavior with known proposals. They do not measure model accuracy. Use the same Compose files when stopping the services.
+
+## Delivery and quotas
+
+Add `-f deploy/reliability.yaml` to the same Compose command. On an existing P2 or P3 database apply [003_outbox.sql](../platform/api/migrations/003_outbox.sql) once first. Regenerate local credentials with `devtokens` and restart the API and planner together. RabbitMQ persists its queue on the local broker volume. The demo uses a single broker account on loopback. Keep the generated files private.
+
+On the ordinary-user Linux worker install the optional queue client in the active Python environment and run against the same approved snapshot.
+
+```sh
+python3 -m pip install -r platform/runner/requirements.txt
+export SHELL_TEAM_AMQP_URL="$(cut -d= -f2- deploy/.local/worker.env)"
+PYTHONPATH=src python3 platform/runner/worker.py --snapshot "$SNAPSHOT"
+```
+
+The worker polls for preparation. A queue message carries a run ID and revision. Before launching, the worker reads its assignment and claims it through the API. A disconnect may deliver a message again. An existing claim prevents a second launch. The worker stops after repeated connection failures. Check its status before restarting.
+
+Redis admits up to 20 planning requests per user and 100 per project in 60-second windows. Counters reset on a local Redis restart. When Redis is down, new planning calls return 503. Direct submissions, status, completed submission retries and cancellation remain available.
+
+On a fresh disposable fixture, run [the Linux delivery test](../platform/tests/test_broker.py) with `SHELL_TEAM_BROKER_TEST=1` before other approvals. [The outage tests](../platform/tests/test_outages.py) require Docker access, `SHELL_TEAM_OUTAGE_TEST=1` and `SHELL_TEAM_PROJECT` set to the disposable Compose project name. They stop and restart the broker and Redis.

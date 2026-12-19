@@ -1,4 +1,4 @@
-"""Poll the team API on the registered Linux worker."""
+"""Run the Linux worker. Set SHELL_TEAM_AMQP_URL for RabbitMQ notifications."""
 import argparse
 from base64 import b64decode, b64encode
 from contextlib import ExitStack
@@ -76,8 +76,12 @@ def process(token, job, snapshot):
     raise ValueError("Expected preparation or claim")
 
 
-def poll(token, snapshot, run_id=None):
+def poll(token, snapshot, run_id=None, *, action=None, revision=None):
     for job in jobs(token, run_id):
+        if action is not None and job["action"] != action:
+            continue
+        if revision is not None and (job["run_id"], job["revision"]) != (run_id, revision):
+            continue
         if job["action"] == "cancel":
             continue  # Only the process holding the attempt can confirm termination.
         try:
@@ -92,22 +96,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", type=Path, required=True)
     parser.add_argument("--once", action="store_true", help="Process at most one available job.")
-    parser.add_argument("--run-id", help="Limit polling to one run.")
+    parser.add_argument("--run-id", help="Limit HTTP polling to one run without RabbitMQ.")
     args = parser.parse_args()
     token = os.environ.get("SHELL_RUNNER_TOKEN")
     if not token:
         parser.error("Set SHELL_RUNNER_TOKEN to the runner credential.")
     if sys.platform != "linux" or os.geteuid() == 0:
         parser.error("Run as an ordinary Linux user.")
-    while True:
-        try:
+    broker = os.environ.get("SHELL_TEAM_AMQP_URL")
+    try:
+        if broker is not None:
+            if args.run_id is not None:
+                parser.error("--run-id is only available in HTTP polling mode.")
+            import delivery
+            return delivery.run(broker, token, args.snapshot, args.once)
+        while True:
             result = poll(token, args.snapshot, args.run_id)
-        except (APIError, OSError, HTTPException) as error:
-            raise SystemExit(f"Runner stopped ({type(error).__name__}). Check the API and attempt status.") from None
-        if args.once:
-            return
-        if result is None:
-            sleep(1)
+            if args.once:
+                return
+            if result is None:
+                sleep(1)
+    except (APIError, OSError, HTTPException) as error:
+        raise SystemExit(f"Runner stopped ({type(error).__name__}). Check the API and attempt status.") from None
 
 
 if __name__ == "__main__":

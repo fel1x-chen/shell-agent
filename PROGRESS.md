@@ -2,6 +2,12 @@
 
 ## 2026-12-20
 
+P4 [quota tests](platform/api/internal/quota/quota_test.go) admitted 7 of 64 callers per budget. The [API drill](platform/tests/test_outages.py) waited for Redis health, admitted 20 of 33 calls, preserved retries and allowed direct submissions and cancellation during an outage. The public awk note took 11.1 µs to attach in the planner container (best of five 100,000-call runs). Kept it in process.
+
+P4 `platform/api/internal/outbox/` and `003_outbox.sql` recovered an approval committed with RabbitMQ stopped. [The outage drill](platform/tests/test_outages.py) observed the same pending row marked published only after recovery. The Redis restart initially returned 503 while the connection was unavailable.
+
+P4 [broker replay](platform/tests/test_broker.py) sent 100 decisions, dropped the acknowledgment and consumed 100 further deliveries. One approval and one reviewed launch produced the verified count. The first counter included the readiness probe. The retest counts only the resource-limited payload and compares its arguments.
+
 - P3 `platform/planner/`, `platform/api/internal/team/planner.go` and `platform/client/` passed [three live workflow tests](platform/tests/test_planning.py) with a simulated provider. English and Chinese requests produced verified counts. A declined Bash proposal needed new approval after revision. Stopping FastAPI returned 503 for text while direct commands still ran. The planner never receives raw log data.
 
 - P2 `platform/runner/{worker,engine}.py` and `platform/api/internal/team/` passed [eight API cases](platform/tests/test_runner_api.py) and [four live tests](platform/tests/test_live_runner.py). Revoking a reviewer grant and expiring a review independently prevented claim. Dropping a report produced an unknown outcome after 30 seconds. Late evidence closed the original attempt. Linux reaps cancelled descendants asynchronously.

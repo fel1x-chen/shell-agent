@@ -46,6 +46,14 @@ func main() {
 		log.Fatal(err)
 	}
 	now := time.Now()
+	if _, err := os.Stat(filepath.Join(dir, "broker.env")); os.IsNotExist(err) {
+		password := rand.Text()
+		write("broker.env", []byte("RABBITMQ_DEFAULT_USER=relay\nRABBITMQ_DEFAULT_PASS="+password+"\n"))
+		write("relay.env", []byte("TEAM_AMQP_URL=amqp://relay:"+password+"@rabbitmq:5672/\n"))
+		write("worker.env", []byte("SHELL_TEAM_AMQP_URL=amqp://relay:"+password+"@127.0.0.1:25673/\n"))
+	} else if err != nil {
+		log.Fatal(err)
+	}
 	write("planner.env", []byte("TEAM_PLANNER_TOKEN="+rand.Text()+"\n"))
 	for _, name := range []string{"alice", "bob", "carol", "admin", "auditor", "mallory", "expired", "linux-01"} {
 		subject, expiry := name, now.Add(time.Hour)

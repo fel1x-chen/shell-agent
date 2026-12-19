@@ -4,7 +4,7 @@
 
 **V2.0** · Complete the [desktop walkthrough](docs/usage.md#five-minute-desktop-acceptance) and [remaining owner checks](#previous-candidate-and-outstanding-acceptance).
 
-**Team platform** · P0–P3 passed locally with a simulated model. Next is [P4 asynchronous delivery and limits](#p4--asynchronous-delivery-and-limits). [Architecture, timeline and evaluation](docs/platform-roadmap.md)
+**Team platform** · P0–P4 passed locally with a simulated model. Next is [P5 pilot acceptance](#p5--pilot-acceptance). [Architecture, timeline and evaluation](docs/platform-roadmap.md)
 
 ### Desktop feedback since the [release candidate](docs/release-rc1.md)
 
@@ -161,9 +161,9 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 
 ### P4 · Asynchronous delivery and limits
 
-- [ ] Add the transactional outbox and RabbitMQ publisher confirms. Recover an interrupted publish without losing the approved job.
-- [ ] Inject duplicate deliveries, race claims, disconnect before acknowledgment and reconcile a late report. Count actual launches independently.
-- [ ] Enforce per-user and per-project planning quotas with Redis. Test concurrent limits, Redis loss and continued cancellation. Benchmark repeated public lookups before deciding on caching.
+- [x] Add the [transactional outbox](platform/api/migrations/003_outbox.sql) and [publisher confirms](platform/api/internal/outbox/). [Recover a pending approval](platform/tests/test_outages.py) after RabbitMQ restarts.
+- [x] Inject [duplicate deliveries and disconnect before acknowledgment](platform/tests/test_broker.py), [race claims](platform/tests/test_runner_api.py) and [reconcile a late report](platform/tests/test_live_runner.py). Count actual launches independently.
+- [x] Enforce [user and project planning quotas](platform/api/internal/quota/quota_test.go) with Redis. Test [concurrent limits, Redis loss and continued cancellation](platform/tests/test_outages.py). [Benchmark attaching the public reference](PROGRESS.md#2026-12-20) before deciding on caching.
 
 ### P5 · Pilot acceptance
 

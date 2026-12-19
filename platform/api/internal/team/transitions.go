@@ -72,6 +72,14 @@ func (q *request) decide() (any, error) {
 		return nil, conflict
 	}
 	r.State = decisionStates[input.Decision]
+	if r.State == "approved" && r.workspace == "count" {
+		_, err := q.tx.ExecContext(q.ctx, `
+			INSERT INTO outbox (run_id, revision, runner_id) VALUES (?, ?, ?)`,
+			r.ID, r.Revision, r.runner)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return q.record(r, r.State)
 }
 

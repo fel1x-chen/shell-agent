@@ -10,10 +10,13 @@ import (
 	"time"
 
 	"github.com/fel1x-chen/shell-agent/platform/api/internal/auth"
+	"github.com/fel1x-chen/shell-agent/platform/api/internal/outbox"
+	"github.com/fel1x-chen/shell-agent/platform/api/internal/quota"
 	"github.com/fel1x-chen/shell-agent/platform/api/internal/team"
 	"github.com/gin-gonic/gin"
 	"github.com/go-sql-driver/mysql"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/redis/go-redis/v9"
 )
 
 func required(name string) string {
@@ -64,6 +67,15 @@ func main() {
 	})
 	issuer := required("TEAM_ISSUER")
 	planner := team.Planner{Endpoint: os.Getenv("TEAM_PLANNER_URL"), Token: os.Getenv("TEAM_PLANNER_TOKEN")}
+	if addr := os.Getenv("TEAM_REDIS_ADDR"); addr != "" {
+		client := redis.NewClient(&redis.Options{Addr: addr, MaxRetries: -1, DialTimeout: time.Second,
+			ReadTimeout: time.Second, WriteTimeout: time.Second, DialerRetries: 1})
+		defer client.Close()
+		planner.Limits = quota.New(client, 20, 100)
+	}
+	if url := os.Getenv("TEAM_AMQP_URL"); url != "" {
+		go outbox.Run(context.Background(), db, url)
+	}
 	team.Register(router.Group("/v1", auth.Users(key, issuer, "shell-team")), db, planner)
 	team.RegisterRunner(router.Group("/v1/runner", auth.Users(key, issuer, "shell-runner")), db)
 	server := &http.Server{

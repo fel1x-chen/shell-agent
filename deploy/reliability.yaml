@@ -1,0 +1,28 @@
+services:
+  api:
+    env_file: ./.local/relay.env
+    environment:
+      TEAM_REDIS_ADDR: redis:6379
+  redis:
+    image: redis:8-alpine
+    networks: [data]
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    hostname: rabbitmq
+    env_file: ./.local/broker.env
+    ports: ["127.0.0.1:25673:5672"]
+    volumes: [broker:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 5s
+      retries: 25
+
+volumes:
+  broker:

@@ -118,6 +118,15 @@ func (q *request) submit(db *sql.DB, planner Planner) (any, error) {
 		if previous, err := q.execute(db, lookup); err != nil || previous != nil {
 			return previous, err
 		}
+		if planner.Limits != nil {
+			allowed, err := planner.Limits.Allow(q.ctx, q.actor, project)
+			if err != nil {
+				return nil, failure{503, "planning quota unavailable"}
+			}
+			if !allowed {
+				return nil, failure{429, "planning limit reached"}
+			}
+		}
 		answer, err := planner.plan(q.ctx, project, p.Workspace, text)
 		if err != nil {
 			return nil, err

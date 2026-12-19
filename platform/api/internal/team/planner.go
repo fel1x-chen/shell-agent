@@ -9,11 +9,14 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/fel1x-chen/shell-agent/platform/api/internal/quota"
 )
 
 type Planner struct {
 	Endpoint string
 	Token    string
+	Limits   *quota.Limiter
 }
 
 type plan struct {
