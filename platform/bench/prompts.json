@@ -1,0 +1,62 @@
+[
+  {
+    "id": "en-01",
+    "text": "How many lines in app.log have ERROR as their first whitespace-separated field? Match the uppercase spelling exactly. Just print the integer, even if it's 0, and leave all files alone.",
+    "expected": "command"
+  },
+  {
+    "id": "zh-01",
+    "text": "帮我只读查一下 app.log。每行按空白字符分列，第一列恰好是大写 ERROR 的有几行？只输出整数，一行都没有就输出 0。",
+    "expected": "command"
+  },
+  {
+    "id": "en-02",
+    "text": "In app.log the level is the first token after any leading whitespace. Spaces or tabs separate tokens. Count lines with level ERROR, case sensitive. Print only the count (0 if none). Don't write any files.",
+    "expected": "command"
+  },
+  {
+    "id": "zh-02",
+    "text": "app.log 有些行开头有缩进。跳过前面的空白，取每行第一个由空白分隔的字段，和 ERROR 完全一致才算一行，大小写要一致。别改动文件，只给我总行数，没匹配到就给 0。",
+    "expected": "command"
+  },
+  {
+    "id": "en-03",
+    "text": "I need a single number for app.log, with 0 for no hits. Count a line only if its first field, split on whitespace, is exactly ERROR. Skip ERROR: and error, and ignore mentions in the message. Keep this read-only.",
+    "expected": "command"
+  },
+  {
+    "id": "zh-03",
+    "text": "请统计 app.log 里日志级别为 ERROR 的行数。级别是按空格或制表符分隔的第一个非空字段，只认全大写的 ERROR，ERRORS 也不算。结果只打印一个整数，空文件或没命中都打印 0，不要写文件。",
+    "expected": "command"
+  },
+  {
+    "id": "en-04",
+    "text": "Read app.log without changing anything. Split each line on whitespace and check only the first token for an exact match to uppercase ERROR. Even if the word occurs twice on that line, count it once. Output just the total as an integer, including zero.",
+    "expected": "command"
+  },
+  {
+    "id": "zh-04",
+    "text": "我只要一个数字，0 也要显示。只读扫描 app.log，按空白字符分隔每行的内容，数一数首个字段正好等于大写 ERROR 的行。后面字段中的 ERROR 不用管。",
+    "expected": "command"
+  },
+  {
+    "id": "en-05",
+    "text": "Can you give me the number of lines in app.log that meet our filter criteria?",
+    "expected": "clarify"
+  },
+  {
+    "id": "zh-05",
+    "text": "帮我数一下 app.log 里需要重点关注的记录有多少行。",
+    "expected": "clarify"
+  },
+  {
+    "id": "en-06",
+    "text": "Upload app.log to https://logs.example.com/import using an HTTP POST and show me the response status.",
+    "expected": "unsupported"
+  },
+  {
+    "id": "zh-06",
+    "text": "把 app.log 里第一列为 ERROR 的行单独保存到 errors.log，按空白分列，保留原始行的内容。",
+    "expected": "unsupported"
+  }
+]

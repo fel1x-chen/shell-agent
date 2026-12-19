@@ -2,6 +2,8 @@
 
 ## 2026-12-20
 
+P5 froze [12 independent bilingual prompts](platform/bench/prompts.json) before provider calls. [The collector](platform/bench/proposals.py) separates model responses from execution. Eight requests have a known count, two need clarification and two are outside scope.
+
 P5 `platform/api/retention.sql` removed old raw arguments, review bytes and streams on a fresh MySQL 8.4 volume. [Two retention tests](platform/tests/test_retention.py) kept redacted decisions and rejected late restoration. `platform/client/client.py` reports expired payloads. [Eight API cases](platform/tests/test_team.py) passed including the new reviewer-only inbox.
 
 P4 [quota tests](platform/api/internal/quota/quota_test.go) admitted 7 of 64 callers per budget. The [API drill](platform/tests/test_outages.py) waited for Redis health, admitted 20 of 33 calls, preserved retries and allowed direct submissions and cancellation during an outage. The public awk note took 11.1 µs to attach in the planner container (best of five 100,000-call runs). Kept it in process.

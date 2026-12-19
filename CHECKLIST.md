@@ -172,4 +172,5 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 - [x] Provide the [review inbox](platform/api/internal/team/inbox.go) for the load test. [Check access and removal after a decision](platform/tests/test_team.py).
 - [ ] Add Prometheus metrics and Grafana dashboards. Exercise worker outage and planner failure alerts.
 - [ ] Run unit, service integration and cross-language tests in CI. Run real isolation tests separately on a capable Linux host.
+- [x] Freeze [bilingual requests and expected actions](platform/bench/prompts.json) independently of planner development.
 - [ ] Publish query plans, API load results, model accuracy, approval integrity and failure drills with the exact commit and environment. Block the pilot on unauthorized access, duplicate launch or false verification.
