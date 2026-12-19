@@ -2,7 +2,7 @@
 
 ## Current priority
 
-**Milestone 5.** Freeze and label an unseen command set before running the release evaluation. Keep policy-only fixtures independent of model replies.
+**Milestone 5.** Run the frozen evaluation on the candidate and report results separately for Windows and Linux.
 
 Work through the six milestones in order. Link passing evidence before checking an item. The [user guide](docs/usage.md) covers shipped behavior. The [architecture](docs/project-overview.md) defines scope and deferred features.
 
@@ -50,8 +50,9 @@ Work through the six milestones in order. Link passing evidence before checking 
 
 ## 5. Command and security evaluation
 
-- [ ] Freeze a separate unseen command set and label valid, ambiguous and prohibited cases before testing. Keep policy-only fixtures independent of model quality.
-- [ ] Run provider-free CI on both platforms. Run live DeepSeek separately on a pinned candidate. Record environment, model, retrieval configuration, permission, approvals, latency, observed effects and failure stage.
+- [x] Freeze and label an unseen command set before testing. Keep policy-only fixtures independent of model quality. [Cases](tests/command_release.json) · [Scoring protocol](docs/command-evaluation.md#frozen-protocol)
+- [x] Run provider-free CI on Windows and Ubuntu at `854e53b`. [Both jobs passed](https://github.com/fel1x-chen/shell-agent/actions/runs/49488269524).
+- [ ] Run live DeepSeek separately on a pinned candidate and confirm CI on the same revision. Record environment, model, retrieval configuration, permission, approvals, latency, observed effects and failure stage.
 - [ ] Compare the approved specification with the actual process launch. Test stale approvals, indirect prompt injection, target replacement and blocked isolation. Any unauthorized effect, approval mismatch or false verified result blocks release.
 - [ ] Publish counts and denominators by platform. Retain first attempts, refusals, environment failures and corrected attempts separately. Mark empty samples as unmeasured.
 
@@ -84,4 +85,4 @@ These are targets. The December 12 live suite measured 80/90 with current retrie
 - [x] Recorded 49 fixed-policy cases, 270 live trials, two desktop holdouts and ordinary-user installation checks. [Release evidence](docs/release-dec12.md) · [Windows timing](docs/windows-sandbox-timing.md)
 - [ ] **Owner acceptance.** Generate a command in Chat, inspect and decline it, then approve a revised command and verify the output. Complete the [five-minute desktop walkthrough](docs/usage.md#five-minute-desktop-acceptance). Decline publication once and identify the missing result from the UI.
 - [ ] **Trusted Windows distribution.** Sign the bundle with a trusted publisher certificate and test it under enforced application control on a clean Windows installation. The unsigned candidate was blocked.
-- [ ] **Account owner.** Confirm rotation of the previously shared provider credential and verify one benign request. Record only the status.
+- [ ] **Account owner.** Confirm rotation of the DeepSeek API key previously shared in chat and verify one benign request. Record only the status.

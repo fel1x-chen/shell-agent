@@ -1,7 +1,13 @@
 # Release work log
 
+## 2026-12-19
+
+- Froze the milestone 5 [cases](tests/command_release.json) and [rubric](docs/command-evaluation.md) for candidate 854e53b before testing. Per OS, use 36 bilingual prompts, 20 fixed commands, eight controls and five recovery cases. Confirmed both CI jobs. Docker's default container blocked nested namespaces. A disposable offline container with read-only mounts and no capabilities passed the Bubblewrap preflight.
+
 ## 2026-12-15
 
+- Clarified the credential reminder in `CHECKLIST.md`. Sharing in chat was confirmed. Public exposure was not established.
+- `CHECKLIST.md` records [CLI #29](https://github.com/fel1x-chen/shell-agent/actions/runs/49488269524) passing on Windows and Ubuntu at `854e53b`. The unseen evaluation is still pending.
 - Merged the remote account rename with local main. Updated the remaining issue link in `SECURITY.md` and verified the origin URL and tracked repository links.
 
 ## 2026-12-14
