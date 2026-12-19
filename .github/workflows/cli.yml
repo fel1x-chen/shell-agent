@@ -5,61 +5,6 @@ permissions:
   contents: read
 
 jobs:
-  windows-modules:
-    runs-on: windows-latest
-    timeout-minutes: 5
-    steps:
-      - name: Compare Windows command lookup with the host environment
-        shell: python
-        run: |
-          import os, shutil, subprocess, time
-          from concurrent.futures import ThreadPoolExecutor
-          from pathlib import Path
-          from tempfile import TemporaryDirectory
-
-          def selected(names):
-              return {k: os.environ[k] for k in names.split() if k in os.environ}
-
-          base = selected("SystemRoot WINDIR HOME USERPROFILE HOMEDRIVE HOMEPATH LOCALAPPDATA APPDATA TMPDIR TEMP TMP PATH ProgramFiles")
-          ps = shutil.which("powershell.exe")
-          cmd = [ps, "-NoProfile", "-NonInteractive", "-Command",
-                 "[Console]::WriteLine('start'); Get-Content -LiteralPath sample.txt; (Get-FileHash -LiteralPath sample.txt).Hash.Length"]
-          def check(name, env, seconds=10):
-              start = time.monotonic()
-              try:
-                  r = subprocess.run(cmd, cwd=folder, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=seconds)
-                  kind = "ok" if r.returncode == 0 and r.stdout.splitlines() == [b"start", b"test", b"64"] else "wrong output"
-              except subprocess.TimeoutExpired as exc:
-                  kind = "timeout after %d lines" % len((exc.stdout or b"").splitlines())
-              print(name, kind, round(time.monotonic()-start, 2), flush=True)
-              return kind == "ok"
-
-          with TemporaryDirectory() as root:
-              folder = Path(root) / "field project"
-              folder.mkdir()
-              (folder / "sample.txt").write_text("test")
-              check("standard", None)
-              check("host", base, 35)
-              check("standard without PSModulePath", {k:v for k,v in os.environ.items() if k.upper() != "PSMODULEPATH"})
-              groups = [
-                  "PSModulePath", "PATHEXT", "COMSPEC", "SystemDrive", "ProgramData",
-                  "ProgramFiles(x86) ProgramW6432 CommonProgramFiles CommonProgramFiles(x86) CommonProgramW6432",
-                  "OS USERDOMAIN COMPUTERNAME USERNAME PUBLIC ALLUSERSPROFILE LOGONSERVER USERDOMAIN_ROAMINGPROFILE",
-                  "PROCESSOR_ARCHITECTURE NUMBER_OF_PROCESSORS PROCESSOR_IDENTIFIER PROCESSOR_LEVEL PROCESSOR_REVISION",
-                  "PSModuleAnalysisCachePath PSExecutionPolicyPreference POWERSHELL_DISTRIBUTION_CHANNEL",
-              ]
-              with ThreadPoolExecutor(3) as pool:
-                  tests = {s: pool.submit(check, s, base | selected(s)) for s in groups if selected(s)}
-                  pool.submit(check, "all groups", base | selected(" ".join(groups)))
-                  pool.submit(check, "system path", base | {"PATH": os.path.dirname(ps) + ";" + os.environ["SystemRoot"] + r"\System32"})
-                  pool.submit(check, "builtin modules", base | {"PSModulePath": os.path.dirname(ps) + r"\Modules"})
-                  pool.submit(check, "host again", base)
-                  pool.submit(check, "builtin first", base | {"PSModulePath": os.path.dirname(ps) + r"\Modules;" + os.environ.get("PSModulePath", "")})
-                  for group, test in tests.items():
-                      if test.result() and len(group.split()) > 1:
-                          for key in selected(group):
-                              pool.submit(check, key, base | selected(key))
-
   test:
     strategy:
       fail-fast: false

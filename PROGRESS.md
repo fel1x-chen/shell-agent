@@ -2,14 +2,8 @@
 
 ## 2026-12-19
 
-- [Hosted timing](https://github.com/fel1x-chen/shell-agent/actions/runs/50505776990) showed 0.3–2.4 seconds for standalone PowerShell, yet the same 14 Host cases exceeded 10 seconds. Replaced the ineffective warm-up in `.github/workflows/cli.yml` with a temporary comparison using synthetic input, reporting only timing and status.
-
-- At `a702dea`, the full local Windows suite passed 234 checks with two Linux skips, including native isolation. The [hosted runner](https://github.com/fel1x-chen/shell-agent/actions/runs/50504774784) still timed out on 14 cmdlet checks. `.github/workflows/cli.yml` measures first and repeat Windows PowerShell module discovery before running the unmodified checks.
-
-- A fresh Windows build from `a702dea` with `scripts/build_desktop.py` passed installation, a Git launch outside the checkout, archive integrity and desktop startup. Optional NumPy in the development environment inflated the archive to 62.9 MB. The clean build is 49.2 MB.
-
-- Both Windows jobs in [CI 152d84e](https://github.com/fel1x-chen/shell-agent/actions/runs/50503522646) timed out on the same 14 PowerShell cmdlet cases. Both Ubuntu jobs passed. `src/shell_agent/execution.py` now passes `ProgramFiles` to Windows Host commands so PowerShell expands the module directory. `tests/test_state.py` reproduced the missing variable. The local retest passed 22 checks and skipped one native guest test. The 10-second limit is unchanged.
-
+- [Windows runner comparison](https://github.com/fel1x-chen/shell-agent/actions/runs/50506843188/job/155842192168) measured 24.7 s for a Host file read and hash, then 0.44 s with `PSModuleAnalysisCachePath`. `src/shell_agent/execution.py` now preserves this path and `ProgramFiles` only for Windows Host. `tests/test_state.py` reproduced the loss and checks key exclusion. Local retest passed 22 checks with one native skip. Removed the temporary comparison from `.github/workflows/cli.yml`.
+- [Fourteen Windows cmdlet checks](https://github.com/fel1x-chen/shell-agent/actions/runs/50503522646) exceeded 10 s on both Python versions. Restoring `ProgramFiles` alone and [warming PowerShell](https://github.com/fel1x-chen/shell-agent/actions/runs/50505776990) both failed. A clean `scripts/build_desktop.py` environment excluded optional NumPy and reduced the Windows archive from 62.9 to 49.2 MB.
 - `docs/usage.md` clarifies Windows credential precedence. An explicitly empty test variable prevented CLI key lookup. With the normal environment, the installed CLI matched the saved OpenAI entry without printing its value.
 
 - `docs/field-evaluation.md` records the frozen RC1 application at `9773cab`. Windows passed 45/48 first and 46/48 final command checks. Linux passed 48/48. Concurrent VM use stopped 24 Windows reviews. An idle replay with the same response digest reached 48/48. Wrong quote characters and a legacy registry version are still recorded in `docs/evaluation-results/field-dec19/grades.json`.

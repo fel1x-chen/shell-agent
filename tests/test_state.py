@@ -134,15 +134,17 @@ class StateTests(unittest.TestCase):
 
     def test_host_inherits_system_paths_but_no_provider_credentials(self):
         program = ("import json, os; print(json.dumps([os.getenv(k) for k in "
-                   "['HOME', 'TEMP', 'ProgramFiles', 'OPENAI_API_KEY', 'SHELL_AGENT_API_KEY', 'DEEPSEEK_API_KEY']]))")
+                   "['HOME', 'TEMP', 'ProgramFiles', 'PSModuleAnalysisCachePath', "
+                   "'OPENAI_API_KEY', 'SHELL_AGENT_API_KEY', 'DEEPSEEK_API_KEY']]))")
         proposal = Proposal(Path(sys.executable), ("-c", program), self.root, policy="host", targets=None)
         self.run.decide(self.run.review("command", proposal.details()), True)
         folder = str(self.root)
-        with patch.dict(os.environ, HOME=folder, TEMP=folder, OPENAI_API_KEY="example",
-                        SHELL_AGENT_API_KEY="example", DEEPSEEK_API_KEY="example"):
+        cache = str(self.root / "PowerShell cache")
+        with patch.dict(os.environ, HOME=folder, TEMP=folder, PSModuleAnalysisCachePath=cache,
+                        OPENAI_API_KEY="example", SHELL_AGENT_API_KEY="example", DEEPSEEK_API_KEY="example"):
             result, _ = execute(proposal, self.run)
-        programs = os.environ["ProgramFiles"] if os.name == "nt" else None
-        self.assertEqual(json.loads(result.stdout), [folder, folder, programs, None, None, None])
+        paths = [os.environ["ProgramFiles"], cache] if os.name == "nt" else [None, None]
+        self.assertEqual(json.loads(result.stdout), [folder, folder, *paths, None, None, None])
 
     def test_changed_launch_fields_do_not_consume_approval(self):
         other = self.root / "other"

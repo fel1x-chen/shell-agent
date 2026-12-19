@@ -97,7 +97,7 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 - [x] Measure fixed command outcomes on Windows and Linux. [Restricted Git, host, private workspace, export and refusals](tests/test_command_field.py).
 - [x] Add a real [preview](docs/images/review-light.png) and [result](docs/images/result-dark.png). Verify [supported shells](docs/usage.md#running-other-programs) and permission descriptions. Repository About fields are managed separately by the owner.
 - [x] Restore the missing Windows Host program directory. Check [path and credential inheritance](tests/test_state.py) and the [clean Windows archive](docs/release-rc1.md#local-build-checks).
-- [ ] Identify the Windows runner environment difference and remove the temporary comparison after confirming the fix.
+- [x] Isolate the missing [PowerShell module cache path](https://github.com/fel1x-chen/shell-agent/actions/runs/50506843188/job/155842192168) and remove the temporary comparison. [Host credential and path check](tests/test_state.py)
 - [ ] Resolve the [Windows PowerShell cmdlet timeouts](https://github.com/fel1x-chen/shell-agent/actions/runs/50503522646) on both Python versions. Keep the actual command checks and the execution limit.
 - [ ] Refresh the GitHub landing page, contributor guidance, issue forms and regression checks. Verify the pushed revision.
 - [x] Test both desktop packages and installed CLIs as ordinary users. [Build checks, hashes and limits](docs/release-rc1.md) · [Command evaluation](docs/field-evaluation.md).

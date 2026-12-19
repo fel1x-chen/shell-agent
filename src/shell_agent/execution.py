@@ -241,7 +241,7 @@ def run_process(proposal, run, cancelled, private_copy=None):
     if proposal.policy == "host":
         paths = ("HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA", "APPDATA", "TMPDIR", "TEMP", "TMP")
         if os.name == "nt":
-            paths += ("ProgramFiles",)
+            paths += ("ProgramFiles", "PSModuleAnalysisCachePath")
         env.update({key: os.environ[key] for key in paths if key in os.environ})
         env["PATH"] = os.environ.get("PATH", os.defpath)
     elif proposal.policy == "restricted":
