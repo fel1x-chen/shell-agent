@@ -1,6 +1,6 @@
 # Shell Agent 2.0.0rc1
 
-This is an unsigned release candidate for Windows and Linux. [Application source](https://github.com/fel1x-chen/shell-agent/tree/9773cab) · [Command evaluation](field-evaluation.md) · [Known limits](security-model.md)
+This is an unsigned release candidate for Windows and Linux. [Application source](https://github.com/fel1x-chen/shell-agent/tree/a702dea) · [Command evaluation](field-evaluation.md) · [Known limits](security-model.md)
 
 ## Try the desktop app
 
@@ -40,12 +40,12 @@ Checksums detect changed downloads. The Windows package has no trusted publisher
 
 The Windows 11 build used Python 3.13.15. The Linux build used Python 3.11.18 on Debian 12 in a container. On both systems the test installed the package, ran the CLI from outside the checkout, approved a Git version check, extracted the desktop archive and opened its main window offscreen. The Linux container ran as UID 65534. A separate Windows layout check used native fonts at 150% scaling.
 
-| Local artifact from application `9773cab` | Bytes | SHA-256 |
+| Local archive and application revision | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `ShellAgent-2.0.0rc1-windows.zip` | 49,228,733 | `31a56e00f79dddb37fa3c1df3b6b9f3fdc0938828de83c060f5ff47334b90df2` |
-| `ShellAgent-2.0.0rc1-linux.tar.gz` | 75,849,935 | `b337d1fbc92d1eaf56de0841d09ec78ed27f4d0c45560827a9f959378f50851c` |
+| `ShellAgent-2.0.0rc1-windows.zip` · `a702dea` | 49,230,703 | `4f532a3422206dc365307105f06cdcc2a8e4506562451fa5b7a220efa6f249af` |
+| `ShellAgent-2.0.0rc1-linux.tar.gz` · `9773cab` | 75,849,935 | `b337d1fbc92d1eaf56de0841d09ec78ed27f4d0c45560827a9f959378f50851c` |
 
-CI rebuilds on different machines. Those artifacts have their own hashes. See [the workflow](../.github/workflows/cli.yml) and [test instructions](../CONTRIBUTING.md).
+The Windows rebuild passes `ProgramFiles` to Host commands so Windows PowerShell can expand its module directory. CI builds have their own hashes. See [the workflow](../.github/workflows/cli.yml) and [test instructions](../CONTRIBUTING.md).
 
 At `9773cab`, Windows passed 234 tests and skipped two Linux checks. Linux passed 230 and skipped six Windows checks. Both runs included native isolation. Each platform passed 43 fixed command launches plus four no-launch controls. Hosted CI leaves the native backends off. The [field report](field-evaluation.md) separately scores generated commands and records the remaining errors.
 

@@ -36,6 +36,17 @@ jobs:
         run: |
           python scripts/score_commands.py
           python scripts/score_field.py
+      - name: Initialize Windows PowerShell module discovery
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PSModulePath = $null
+          foreach ($pass in 1, 2) {
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference = ''Stop''; Get-Content -LiteralPath pyproject.toml -TotalCount 1; (Get-FileHash -LiteralPath pyproject.toml).Hash'
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Write-Host "Windows PowerShell module load $pass took $($timer.ElapsedMilliseconds) ms"
+          }
       - name: Test the installed CLI and desktop without provider keys
         run: python -m unittest discover -s tests -v
       - name: Build and open the extracted desktop bundle
