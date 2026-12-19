@@ -2,6 +2,8 @@
 
 ## Product direction
 
+The [Secure AI Agent Platform roadmap](platform-roadmap.md) proposes team review and isolated execution on managed workspaces. This overview describes the standalone V2 product.
+
 Shell Agent helps people turn English or Chinese requests into commands for Windows PowerShell or Linux Bash, understand the proposed effects and control execution. The primary unit of review is one command. A user who already knows the command can skip generation entirely.
 
 For example, ask for a command to list changed files in short format. Review `git status --short`, confirm the repository path and approve once. If the repository is clean, an empty result is valid. If Git reports that the folder is outside a repository, the assistant should explain the error and let the user choose the correct folder before requesting a new approval.

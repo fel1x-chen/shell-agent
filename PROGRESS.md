@@ -2,6 +2,10 @@
 
 ## 2026-12-20
 
+- Checked the `docs/platform-roadmap.md` example with Git for Windows awk on standard input. Matching, nonmatching and empty samples returned 3, 0 and 0. The Linux runner test remains open.
+
+- `docs/platform-roadmap.md` proposes team approval and a dedicated Linux runner. `CHECKLIST.md` separates P0–P5 from V2 acceptance. `README.md` and `docs/project-overview.md` link the proposal. The local PID-based recovery and planner OS detection require explicit runner identity and launch claims before remote use. No service was deployed.
+
 - CSV walkthrough follow-up in `CHECKLIST.md`. The saved rows matched the source. In `src/shell_agent/planner.py`, an absolute destination reproduced both path errors before the existing-file check in `tasks.py`. The original model path was not logged.
 
 - Windows passed 240 of 242 tests with two Linux-only skips. The offline Linux container passed 230 with 12 platform or isolation skips. All 45 desktop tests passed on each system after the final wording change. On Windows, selecting **View run details** reopened the original Git result without another launch.

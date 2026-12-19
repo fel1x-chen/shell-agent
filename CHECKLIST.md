@@ -1,8 +1,10 @@
-# Shell Agent V2.0 checklist
+# Shell Agent checklist
 
 ## Current priority
 
-**Owner walkthrough.** Try the [updated desktop](docs/usage.md#five-minute-desktop-acceptance) and complete the [remaining acceptance checks](#previous-candidate-and-outstanding-acceptance).
+**V2.0** · Resolve the repeated CSV request below, then complete the [desktop walkthrough](docs/usage.md#five-minute-desktop-acceptance) and [remaining acceptance checks](#previous-candidate-and-outstanding-acceptance).
+
+**Future platform** · Start with the [P0 contracts and isolation checks](#platform-roadmap). [Architecture, timeline and evaluation](docs/platform-roadmap.md)
 
 ### Desktop feedback since the [release candidate](docs/release-rc1.md)
 
@@ -125,3 +127,49 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 - [ ] **Owner acceptance.** Generate a command in Chat, inspect and decline it, then approve a revised command and verify the output. Complete the [five-minute desktop walkthrough](docs/usage.md#five-minute-desktop-acceptance). Decline publication once and identify the missing result from the UI.
 - [ ] **Trusted Windows distribution.** Sign the bundle with a trusted publisher certificate and test it under enforced application control on a clean Windows installation. The unsigned candidate was blocked.
 - [ ] **Account owner.** Confirm rotation of the DeepSeek API key previously shared in chat and verify one benign request. Record only the status.
+
+## Platform roadmap
+
+[Secure AI Agent Platform](docs/platform-roadmap.md) is a proposed team edition. These tasks are independent of the V2 release checks above. Check each item only after linking evidence.
+
+- [x] Document the architecture, delivery sequence and acceptance criteria. Check the [example command](docs/platform-roadmap.md#first-demonstration) on matching, nonmatching and empty input. [Local check](PROGRESS.md#2026-12-20)
+
+### P0 · Define the boundary
+
+- [ ] Freeze a bilingual log-count task, equivalent direct command, expected counts, scope and negative cases. Include an instruction-like log entry and zero matches.
+- [ ] Define the API and runner contracts. Test identical review bytes across Go and Python with spaces, Unicode, empty arguments and a changed revision.
+- [ ] On the target Linux VM, prove that a real process can read only the intended project data, cannot write the source or use the network, and cannot start when isolation is unavailable.
+
+### P1 · Team review without execution
+
+- [ ] Bring up Gin and MySQL with Compose. Run migrations and seed two projects with requester, reviewer, auditor and administrator roles.
+- [ ] Validate JWTs and enforce project membership and role checks on each endpoint. Test expired tokens, self-approval and cross-project access.
+- [ ] Submit and inspect a fixed proposal through the CLI. Prove request retries return the same run and conflicting payloads fail.
+- [ ] Record an approval or refusal with its audit event in one transaction. Race two reviewers and reject stale revisions.
+
+### P2 · One isolated command
+
+- [ ] Register a runner and read-only snapshot. Resolve a direct command before review and show the exact executable, script or arguments, directory, limits and access.
+- [ ] Implement an authenticated runner claim. Recheck identity, revocation and policy immediately before launch. Reject a changed snapshot or binary.
+- [ ] Collect bounded output, exit status and independent checks. Test a zero exit with wrong output, no-network enforcement and timeout cleanup.
+- [ ] Cancel before and after claim. Interrupt the runner after launch intent and verify an unknown outcome cannot trigger automatic replay.
+
+### P3 · Natural language demonstration
+
+- [ ] Expose structured proposals and clarification through FastAPI. Use runner capabilities, approved references and project metadata. Keep execution authority out of the planner.
+- [ ] Route direct and generated proposals through the same review contract. Verify direct input produces zero model calls even when planning is offline.
+- [ ] Demonstrate the bilingual task with two users, a declined revision, a corrected proposal, a verified result and an auditor view. Confirm no instruction from a log can authorize work.
+
+### P4 · Asynchronous delivery and limits
+
+- [ ] Add the transactional outbox and RabbitMQ publisher confirms. Recover an interrupted publish without losing the approved job.
+- [ ] Inject duplicate deliveries, race claims, disconnect before acknowledgment and reconcile a late report. Count actual launches independently.
+- [ ] Enforce per-user and per-project planning quotas with Redis. Test concurrent limits, Redis loss and continued cancellation. Benchmark repeated public lookups before deciding on caching.
+
+### P5 · Pilot acceptance
+
+- [ ] Reproduce the Compose deployment and runner setup on a clean machine. Verify private service access, secret handling, resource limits and cleanup.
+- [ ] Test expiry of stored specifications and output. Confirm the redacted audit retains decisions and outcomes without raw payloads.
+- [ ] Add Prometheus metrics and Grafana dashboards. Exercise worker outage and planner failure alerts.
+- [ ] Run unit, service integration and cross-language tests in CI. Run real isolation tests separately on a capable Linux host.
+- [ ] Publish query plans, API load results, model accuracy, approval integrity and failure drills with the exact commit and environment. Block the pilot on unauthorized access, duplicate launch or false verification.

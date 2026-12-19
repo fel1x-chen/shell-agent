@@ -55,3 +55,5 @@ shell-agent task --stepwise "Show the current Git branch"
 - **Host** gives a command your account's file and network access. Switching to Host requires an explicit choice and a separate approval. Required isolation stops if unavailable.
 
 [Platform limits](docs/usage.md#command-sandbox) · [Architecture](docs/project-overview.md) · [Test results and open issues](CHECKLIST.md) · [Report a vulnerability privately](SECURITY.md)
+
+[Proposed team edition](docs/platform-roadmap.md) · Shared workspaces, independent approval and auditable shell execution.
