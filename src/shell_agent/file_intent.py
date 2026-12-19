@@ -1,4 +1,4 @@
-"""Resolve file-for-file overwrites from the user's own words."""
+"""Ask about incomplete file selections before generating destructive commands."""
 
 from dataclasses import dataclass
 import os
@@ -20,6 +20,35 @@ _NEGATED = re.compile(r"(?:\b(?:not|no|never|don['’]t|without|avoid)(?:\s+\w+l
 _FILE = re.compile(r"\b(?:files?|config(?:uration)?|settings|backup|report|document|copy|version|one)\b"
                    r"|文件|配置|备份|报告|文档|版本|那份", re.I)
 _COPY = re.compile(r"(?:^|\n)(?:cp|mv|copy-item|move-item)\s", re.I)
+_DELETE = re.compile(r"\b(?:delete|remove|purge|clean up|clear out)\b|删除|删掉|清理|清除|移除", re.I)
+_FILE_SET = re.compile(r"\b(?:files?|folders?|director(?:y|ies)|downloads?|logs?|backups?|archives?|documents?)\b"
+                       r"|文件|目录|下载|日志|备份|压缩包|文档", re.I)
+_VAGUE = re.compile(r"\b(?:redundant|unneeded|unnecessary|unwanted|obsolete|stale|old|unused|extra|junk|duplicate)\b"
+                    r"|多余|没用|无用|不需要|不用的|过期|陈旧|旧的|重复|垃圾", re.I)
+_SELECTION = re.compile(r"[*?]\.\w+|\b\d+\s*(?:days?|hours?|weeks?|months?|[kmgt]?i?b)\b"
+                        r"|\d+\s*(?:天|周|个月|小时|字节)|\d{4}-\d{2}-\d{2}"
+                        r"|\b(?:named|matching|starting with|ending in|identical contents?)\b"
+                        r"|名为|文件名包含|开头|结尾|内容相同", re.I)
+_DELETE_QUESTIONS = (
+    "Which files should be removed? Give exact paths or a folder and a selection rule, such as a filename pattern or age.",
+    "要删除哪些文件？请指定文件路径，或给出目录和筛选条件，例如文件名模式或保留天数。",
+)
+
+
+def deletion_question(request):
+    """A directory alone does not identify which of its contents are redundant."""
+    first, _, answers = request.partition("\n")
+    prose = _QUOTED.sub(" ", first)
+    verb = _DELETE.search(prose)
+    if not verb or _NEGATED.search(prose[:verb.start()]):
+        return None
+    if not _FILE_SET.search(prose) or not _VAGUE.search(_PATH.sub(" ", prose)) or _SELECTION.search(request):
+        return None
+    if re.search(r"\b(?:preview|dry run|explain|list only|show only)\b|仅列出|只列出|预览|解释|不删除", prose, re.I):
+        return None
+    if any(re.search(r"\.\w+$", path) for path in _paths(request)) or _QUOTED.search(answers):
+        return None
+    return _DELETE_QUESTIONS[not verb[0].isascii()]
 
 
 def _paths(text):
@@ -132,13 +161,13 @@ def overwrite_request(request, context=None):
 
 def chat_request(question, turns):
     """Only join answers to adjacent local path questions, never copy model-supplied names."""
-    if _VERB.search(question) or re.match(
+    if _VERB.search(question) or _DELETE.search(question) or re.match(
         r"(?:show|give|list|explain|print|what|how)\b|给|查看|列出|什么|如何|解释", question, re.I
     ):
         return question
     messages = [question]
     for turn in turns:
-        if not any(prompt in turn["answer"] for pair in _QUESTIONS.values() for prompt in pair):
+        if not any(prompt in turn["answer"] for pair in (*_QUESTIONS.values(), _DELETE_QUESTIONS) for prompt in pair):
             break
         messages.append(turn["question"])
     return "\n".join(reversed(messages))

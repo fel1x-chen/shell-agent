@@ -71,6 +71,26 @@ class OverwriteTests(unittest.TestCase):
             self.assertEqual(self.task("目标文件是 live.ini", planner_context=answer.task_request), 2)
             run.assert_not_called()
 
+    def test_undefined_deletion_requires_selection_in_chat_and_tasks(self):
+        with patch("shell_agent.chat.reply") as reply, patch("shell_agent.planner.plan_task") as planner:
+            for request in ("Delete redundant downloads in this project.", "清理下载目录中过期的文件。"):
+                question = self.chat(request)
+                self.assertIsNone(question.command)
+                self.assertEqual(self.task(request), 2)
+                self.assertEqual(self.log, [question.explanation])
+            self.assertIsNone(self.chat("是的").command)
+            reply.assert_not_called()
+            planner.assert_not_called()
+            reply.return_value = ChatReply(command=None, explanation="Selection received.")
+            self.assertEqual(self.chat("仅 downloads 下的 *.tmp").explanation, "Selection received.")
+            planner.return_value = TaskPlan(operation="command", argv=["git", "--version"])
+            decline = Mock(return_value=False)
+            self.assertEqual(self.task("Delete stale backups.", decline,
+                                       clarify=lambda _: "Only files matching backups/*.tmp."), 1)
+            self.assertEqual(planner.call_args.kwargs["clarifications"][0]["answer"],
+                             "Only files matching backups/*.tmp.")
+            decline.assert_called_once()
+
     def test_missing_names_cannot_come_from_context_or_arbitrary_selections(self):
         with patch("shell_agent.planner.plan_task") as planner:
             self.assertEqual(self.task("Go ahead.", planner_context="Overwrite old.ini with guess.ini."), 2)
@@ -122,6 +142,13 @@ class OverwriteTests(unittest.TestCase):
             "Overwrite notes.txt with the literal text OK.",
             "Write the text 'overwrite' to mode.txt.",
             "Show the first line of overwrite.log.",
+            "Remove the old file old.txt.",
+            "Delete old logs older than 30 days.",
+            "仅预览多余的下载文件，不删除。",
+            "删除旧的 *.bak 文件。",
+            "Remove duplicate lines from standard input.",
+            "Delete my old Git branch.",
+            "Do not remove old downloads.",
         ):
             with self.subTest(request=request), patch("shell_agent.chat.reply", return_value=ChatReply(
                 command=["example"], explanation="Preview."

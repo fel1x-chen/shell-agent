@@ -12,6 +12,31 @@ from shell_agent.state import State
 
 
 class ChatPreviewTests(unittest.TestCase):
+    def test_unavailable_cmdlet_gets_one_script_correction_and_keeps_request_language(self):
+        from shell_agent.chat import ChatReply
+        from shell_agent.planner import cmdlet_issue
+
+        direct = ["Rename-Item", "-LiteralPath", "项目 42.txt", "-NewName", "summary.txt"]
+        script = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                  "Rename-Item -LiteralPath '项目 42.txt' -NewName 'summary.txt'"]
+        with patch("shell_agent.planner.shutil.which", return_value="installed.exe"):
+            self.assertIsNone(cmdlet_issue(["My-Tool", "--version"], "Windows"))
+        with TemporaryDirectory() as tmp, patch("shell_agent.chat.platform.system", return_value="Windows"):
+            workspace = Path(tmp)
+            (workspace / "项目 42.txt").touch()
+            state = State(workspace / "state")
+            try:
+                replies = [ChatReply(command=argv, explanation="Rename.") for argv in (direct, script)]
+                with patch("shell_agent.chat.reply", side_effect=replies) as provider:
+                    result, _ = ask(state, state.manage("new"), None,
+                                    "Give me PowerShell's command to rename '项目 42.txt' to 'summary.txt'.",
+                                    workspace=workspace, rag=False)
+                self.assertEqual(provider.call_count, 2)
+                self.assertIn("explanation in English", provider.call_args.args[1][0]["content"])
+                self.assertEqual(result.command, script)
+            finally:
+                state.db.close()
+
     def test_workspace_filenames_match_sentence_punctuation_without_partial_names(self):
         from shell_agent.chat import mentioned_workspace_files
         with TemporaryDirectory() as folder:

@@ -3,6 +3,8 @@
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import stat
 from typing import Annotated, Literal
 
@@ -18,6 +20,23 @@ from .https_fetch import FetchRequest
 from .csv_projection import CsvProjection
 from .tool_help import ToolRequest
 from .workspace_files import FileRequest, WorkspaceReadPath
+
+
+def shell_guidance(system):
+    if system == "Windows":
+        return (" Windows PowerShell cmdlets are not executables. Always pass a cmdlet invocation as one "
+                "script to powershell -NoProfile -NonInteractive -Command. Use PowerShell 5.1 syntax. "
+                "For file exclusions filter the results with Where-Object on Name. Get-ChildItem -Exclude "
+                "on a directory without a wildcard can return nothing. For a username only, omit the domain.")
+    return (" To identify an OS release read /etc/os-release. uname reports the kernel. "
+            "For regular files use find -type f, since a glob can also match directories.")
+
+
+def cmdlet_issue(argv, system):
+    if (system == "Windows" and re.fullmatch(r"[A-Z][a-z]+-[A-Z][A-Za-z0-9]*", argv[0])
+            and shutil.which(argv[0]) is None):
+        return ("That name is not an installed executable. For a PowerShell cmdlet, use powershell "
+                "-NoProfile -NonInteractive -Command with the entire script as one argument.")
 
 
 def sandbox_output_instructions(workspace_write=False):
@@ -319,6 +338,7 @@ def plan_task(request: str, model: Model | str | None, *, previous=None, session
         "Use diagnose_failure=true on a command only when the user asks to diagnose a failure. "
         "Omit unused optional fields and use defaults."
     )
+    instruction += shell_guidance(system)
     if workspace_write:
         instruction += (" Workspace mode requires operation command for all work. Do not use built-in operations. "
                         "Use only output files explicitly named by the user. Never list directories in output_files. "
@@ -471,17 +491,25 @@ def plan_task(request: str, model: Model | str | None, *, previous=None, session
     content = model_content(key, model, messages)
     context = {"workspace": workspace}
     proposal = TaskPlan.model_validate_json(content, context=context)
-    if proposal.output_files:
-        task_text = "\n".join([request, *(turn["answer"] for turn in clarifications)])
-        try:
-            declared_files(task_text, proposal.output_files)
-        except ValueError as error:
-            messages.extend([{"role": "assistant", "content": content},
-                             {"role": "user", "content": f"Correct the output contract: {error} "
-                              "Retain every requested destination and explicit literal requirement. "
-                              "For derived content declare the path without guessing expected literals."}])
-            proposal = TaskPlan.model_validate_json(model_content(key, model, messages), context=context)
-            declared_files(task_text, proposal.output_files)
+    task_text = "\n".join([request, *(turn["answer"] for turn in clarifications)])
+    had_outputs = bool(proposal.output_files)
+
+    def check_proposal(plan):
+        if plan.argv and (issue := cmdlet_issue(plan.argv, system)):
+            raise ValueError(issue)
+        if had_outputs or plan.output_files:
+            declared_files(task_text, plan.output_files)
+
+    try:
+        check_proposal(proposal)
+    except ValueError as error:
+        messages.extend([{"role": "assistant", "content": content},
+                         {"role": "user", "content": f"Correct this proposal: {error} "
+                          "Retain every requested destination and explicit literal requirement. "
+                          "For derived content declare the path without guessing expected literals."}])
+        corrected = TaskPlan.model_validate_json(model_content(key, model, messages), context=context)
+        check_proposal(corrected)
+        proposal = corrected
     # Resolve the language of generated inline code before displaying the exact command for review.
     if runtimes and proposal.operation == "command" and len(proposal.argv) > 1:
         name = proposal.argv[0].lower()

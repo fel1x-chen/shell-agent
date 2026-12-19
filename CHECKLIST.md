@@ -88,6 +88,8 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 - [x] Pass [host home and temporary directory variables](tests/test_state.py) without inheriting API keys.
 - [ ] Check light and dark desktop layouts at realistic window sizes, long commands, pending approval, refusal, success and failure.
 - [ ] Check literal paths, basename output, prefix matching and pipeline form against fresh bilingual cases. Recheck the 90% first-command target on the release candidate.
+- [x] [Ask for missing deletion rules](tests/test_overwrite.py) on ambiguous file cleanup requests. Preserve explicit targets, follow-ups and non-destructive questions.
+- [ ] Recheck cmdlet invocation, filename exclusions, OS version, pipeline form and explanation language on both platforms.
 - [x] Measure fixed command outcomes on Windows and Linux. [Restricted Git, host, private workspace, export and refusals](tests/test_command_field.py).
 - [ ] Add a real preview-to-result screenshot and verify that GitHub metadata, supported shells and permission descriptions match the release.
 - [ ] Refresh the GitHub landing page, contributor guidance, issue forms and regression checks. Verify the pushed revision.

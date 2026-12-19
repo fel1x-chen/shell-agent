@@ -99,3 +99,16 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
             self.assertEqual([item["model"] for item in received], ["local-id"])
             self.assertIn("Run once?", result.stdout)
+
+    def test_invalid_cmdlet_plan_gets_one_correction_on_the_selected_provider(self):
+        model = select_model(provider="openai")
+        cmdlet = json.dumps({"operation": "command", "argv": ["Get-Date"]})
+        issue = "This cmdlet requires PowerShell."
+        with patch("shell_agent.planner.cmdlet_issue", return_value=issue), patch(
+            "shell_agent.planner.model_content", return_value=cmdlet
+        ) as request:
+            with self.assertRaisesRegex(ValueError, "requires PowerShell"):
+                plan_task("Show the current date.", model, api_key="fixture")
+            self.assertEqual(request.call_count, 2)
+            self.assertEqual(request.call_args.args[1], model)
+            self.assertIn(issue, request.call_args.args[2][-1]["content"])

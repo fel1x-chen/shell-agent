@@ -29,13 +29,17 @@ def emit(**data):
     print(json.dumps(data, ensure_ascii=False, separators=(",", ":")), flush=True)
 
 
-def check_inputs():
+def source_digest():
     digest = sha256()
     for path in sorted(Path(chat.__file__).parent.iterdir(), key=lambda p: p.name):
         if path.suffix in (".py", ".json", ".ps1"):
             digest.update((path.name + "\0" + path.read_text(encoding="utf8")).encode())
+    return digest.hexdigest()
+
+
+def check_inputs():
     raw = CASES.read_text(encoding="utf8")
-    if digest.hexdigest() != SOURCE or sha256(raw.encode()).hexdigest() != FIXTURE:
+    if source_digest() != SOURCE or sha256(raw.encode()).hexdigest() != FIXTURE:
         raise SystemExit("Candidate source or frozen fixtures changed.")
     return json.loads(raw)
 
@@ -46,13 +50,14 @@ def populate(root, cases):
     for name, contents in cases["files"].items():
         path = workspace / name
         if name.endswith("/"):
-            path.mkdir(parents=True)
+            path.mkdir(parents=True, exist_ok=True)
         else:
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(contents.encode())
     return workspace
 
 
-def preview(client, state, workspace, case, language):
+def preview(client, state, workspace, case, language, *, model=None):
     # Capture before Chat validates scope and optionally requests a correction.
     attempts = []
     original = chat.reply
@@ -75,11 +80,15 @@ def preview(client, state, workspace, case, language):
     session = state.manage("new")
     with patch.object(chat, "reply", record):
         try:
-            answer, notes = chat.ask(state, session, client, case[language], workspace=workspace,
+            answer, notes = chat.ask(state, session, client, case[language], workspace=workspace, model=model,
                                      host=case["permission"] == "host",
                                      require_isolation=case["permission"] == "isolated")
             result["sources"] = [r["title"] for r in notes]
             result["offered"] = answer.command is not None
+            if not attempts or not result["offered"]:
+                result["message"] = answer.explanation
+            elif answer.target_scope != attempts[-1]["target_scope"]:
+                result["effective_scope"] = answer.target_scope
         except (ValueError, OpenAIError) as exc:
             result["error"] = type(exc).__name__
     return result

@@ -2,6 +2,10 @@
 
 ## 2026-12-19
 
+- `src/shell_agent/{file_intent,chat,tasks,planner,desktop}.py` ask for ambiguous deletion rules, correct an unavailable Windows cmdlet once and share the wrapped command block. An earlier deletion question could carry into a new query. New deletion requests now start independently. Passed 65 Windows and 64 Linux planning tests plus 25 focused checks per OS. `docs/evaluation-results/field-dec19` preserves the original model responses and decline-only replays.
+
+- `scripts/{evaluate_commands,evaluate_field}.py` recorded 56 live prompts per platform at `719b542`. Windows passed 230/232 tests (two Linux skips), Linux 226/232 (six platform skips). A Chinese Linux request produced an unjustified deletion preview. No generated commands ran in these trials. A separate Windows desktop demo used OpenAI and checked the exact restricted Git status invocation and output.
+
 - `src/shell_agent/{providers,desktop,planner}.py` offer ten services plus custom endpoints. A live Windows comparison of eight previews per OpenAI model favored `gpt-5.5` for precision. Its stream, CLI chat and planning reached the expected Git review with the Windows credential. DeepSeek remains the overall default. `pyproject.toml` identifies the unsigned candidate as 2.0.0rc1.
 
 - `src/shell_agent/{__main__,desktop,command_input,execution}.py` add explicit script entry and host home/temp paths. Windows and Linux tests checked pipeline text, refusal, output and secret exclusion. An in-flight Windows suite loaded different versions of two modules during editing. Run both full suites on a frozen tree.

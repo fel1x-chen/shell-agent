@@ -225,6 +225,13 @@ def permission_choices(layout, title="Execution permissions"):
     return group
 
 
+def command_block(text, colors):
+    font = "Consolas" if os.name == "nt" else "monospace"
+    return (f'<pre style="white-space:pre-wrap;font-family:{font};font-size:15px;'
+            f'margin:6px 0 12px;background:{colors["code"]};color:{colors["code_text"]}">'
+            f'{escape(text)}</pre>')
+
+
 def review_document(spec, colors):
     def literal(value):
         if isinstance(value, str) and value and value.strip() == value and value.isprintable():
@@ -238,9 +245,8 @@ def review_document(spec, colors):
     parts = []
     if "executable" in spec:
         command = display_command([spec["executable"], *spec["arguments"]])
-        parts.append(f'<p style="margin:0"><b>Command</b></p>'
-                     f'<pre style="white-space:pre-wrap;background:{colors["code"]};'
-                     f'color:{colors["code_text"]}">{escape(command)}</pre>')
+        parts.append('<p style="margin:0"><b>Command</b></p>')
+        parts.append(command_block(command, colors))
     for title, key in (("Working directory", "cwd"), ("Host workspace", "workspace_source")):
         if key in spec:
             parts.append(section(title, literal(spec[key])))
@@ -1508,8 +1514,7 @@ class Desktop(QMainWindow):
             if command:
                 preview = display_command(command) if isinstance(command, list) else command
                 turns.append('<p style="margin-bottom:2px"><b>Command preview</b></p>')
-                turns.append(f'<pre style="white-space:pre-wrap;background:{self.colors["code"]};'
-                             f'color:{self.colors["code_text"]}">{escape(preview)}</pre>')
+                turns.append(command_block(preview, self.colors))
         if draft:
             question = escape(draft.question).replace("\n", "<br>")
             turns.append(f'<p style="color:{accent}"><b>You</b><br>{question}</p>')

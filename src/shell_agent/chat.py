@@ -14,8 +14,8 @@ from pydantic_core import from_json
 
 from .command_input import display_command, parse_command_line
 from .output_files import OutputFile, declared_files
-from .overwrite import chat_request, overwrite_request
-from .planner import sandbox_output_instructions
+from .file_intent import chat_request, deletion_question, overwrite_request
+from .planner import cmdlet_issue, sandbox_output_instructions, shell_guidance
 from .providers import DEEPSEEK_MODEL, provider_error, select_model
 from .retrieval import add_references, retrieve, semantic_index
 from .tasks import needs_host_permissions, requested_host_data, run_command, sandbox_backend
@@ -143,6 +143,8 @@ def requests_pipeline(question):
 def preview_issue(result, paths, pipeline, *, host, workspace_write=False, read_only=True):
     if result.command is None:
         return None
+    if issue := cmdlet_issue(result.command, platform.system()):
+        return issue
     if paths and omits_workspace_file(result, paths):
         return "The previous command lost part of a literal filename. Copy every exact path."
     program = Path(result.command[0]).stem.lower()
@@ -252,10 +254,10 @@ def ask(state, session, client, question, *, model=None, workspace=None, rag=Tru
         )
     else:
         instruction += " For an operation request, provide a command preview."
+    instruction += shell_guidance(system)
     if system == "Windows":
         instruction += (
-            " For Windows PowerShell cmdlets, name powershell with -NoProfile -NonInteractive -Command "
-            "and supply the script as one argument. Use Get-Content -LiteralPath with a single-quoted filename "
+            " Use Get-Content -LiteralPath with a single-quoted filename "
             "when reading a named file. Keep every character in the filename, including spaces and number words. "
             "Target Windows PowerShell 5.1. Set-Content adds a newline unless -NoNewline is set. Use UTF8 for Set-Content, not the PowerShell 7 encoding utf8NoBOM. "
             "For immediate children omit both -Depth and -Recurse. When case matters use -cmatch, "
@@ -274,7 +276,8 @@ def ask(state, session, client, question, *, model=None, workspace=None, rag=Tru
     turns = state.chat_turns(session)
     user_request = chat_request(question, turns)
     overwrite = overwrite_request(user_request)
-    if overwrite and (prompt := overwrite.question()):
+    prompt = deletion_question(user_request) or (overwrite and overwrite.question())
+    if prompt:
         result = ChatReply(command=None, explanation=prompt)
         state.save_chat_turn(session, question, result.model_dump_json(exclude_unset=True), run_id=run_id)
         return result, []
@@ -309,13 +312,16 @@ def ask(state, session, client, question, *, model=None, workspace=None, rag=Tru
             "Connect the input reader to the operation using | even if the tool accepts a file. "
             "Feed the reader's stdout into the filter. A trailing '| cat' does not count. "
             "Match a prefix from the first character without inventing spaces or other delimiters. "
-            "Each stage should do useful work. Check case sensitivity and whole-word constraints. "
+            "Each stage must do useful work. Never pipe into a final cat. Check case sensitivity and whole-word constraints. "
             "Use word boundaries for whole words only. For literal substring matches, do not add word boundaries. PowerShell comparisons default to case-insensitive."
         )
-    prose = re.sub(r"""'[^']*'|"[^"]*"|`[^`]*`""", "", question)
+    prose = re.sub(r"""(?<!\w)'[^']*'|"[^"]*"|`[^`]*`|“[^”]*”""", "", question)
+    for path in exact_paths:
+        prose = prose.replace(path, "")
     language = "Chinese" if re.search(r"[\u3400-\u9fff]", prose) else "English"
     instruction += (
-        f" Write the explanation in {language}. Keep command text and filenames literal. "
+        f" Write the explanation in {language}, even if the filename is in another language. "
+        "Keep command text and filenames literal. Explain only options present in your actual command. "
         "For time filters, distinguish strict before/after from inclusive bounds. "
         "Use UTC for explicit UTC cutoffs. Explain whether equality is included."
     )
@@ -352,10 +358,9 @@ def ask(state, session, client, question, *, model=None, workspace=None, rag=Tru
         context["previous_proposal"] = result.command
         messages[-1]["content"] = json.dumps({"current_message": question, **context}, ensure_ascii=False)
         result = reply(client, messages, model=model, on_text=on_text, offer_tasks=offer_tasks)
-        if preview_issue(result, exact_paths, pipeline, **scope):
-            explanation = ("生成的命令没有保留指定的文件名、导出路径或管道形式，请核对要求。"
-                           if re.search(r"[\u3400-\u9fff]", question)
-                           else "The preview lost a requested filename, export path or pipeline. Please check the request.")
+        if issue := preview_issue(result, exact_paths, pipeline, **scope):
+            explanation = ("生成的命令格式有误，请检查程序名、文件路径和管道后重试。"
+                           if language == "Chinese" else issue)
             result = ChatReply(command=None, explanation=explanation, title=result.title)
     if overwrite and result.command and (issue := overwrite.mismatch(result.command)):
         result = ChatReply(command=None, explanation=issue, title=result.title)

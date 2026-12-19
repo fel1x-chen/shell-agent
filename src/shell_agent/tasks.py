@@ -26,7 +26,7 @@ from .log_archive import ArchiveCancelled, publish_archive, select_logs
 from .csv_projection import project_csv
 from .output import decode_output
 from .output_files import FileVerification, OutputFile, declared_files, missing_output_names
-from .overwrite import chat_request, overwrite_request
+from .file_intent import chat_request, deletion_question, overwrite_request
 from .sandbox import IsolationUnavailable, LinuxSandbox
 from .terminal import command_review
 from .workspace_files import FileRequest, SEARCH_FILES, SIZE_ENTRIES, TEXT_BYTES, explicit_size_glob, file_results, format_results, reviewed_selection, select_files, target_directory
@@ -871,7 +871,8 @@ def natural_task(run, request, model, confirm, show, write, *, stepwise=False,
         correction = None
         try:
             overwrite = overwrite_request(task_details, planner_context)
-            if overwrite and (question := overwrite.question()):
+            question = deletion_question(task_details) or (overwrite and overwrite.question())
+            if question:
                 plan = TaskPlan(operation="clarify", message=question)
             elif retry:
                 plan, correction = retry
