@@ -2,6 +2,8 @@
 
 ## 2026-12-20
 
+- CSV walkthrough follow-up in `CHECKLIST.md`. The saved rows matched the source. In `src/shell_agent/planner.py`, an absolute destination reproduced both path errors before the existing-file check in `tasks.py`. The original model path was not logged.
+
 - Windows passed 240 of 242 tests with two Linux-only skips. The offline Linux container passed 230 with 12 platform or isolation skips. All 45 desktop tests passed on each system after the final wording change. On Windows, selecting **View run details** reopened the original Git result without another launch.
 - Both desktop bundles passed extraction, launch and SHA-256 checks. `README.md` and `docs/usage.md` link native Windows screenshots in `docs/images/`. The four startup examples fill drafts without contacting a model.
 - `tests/test_cli.py` initializes Git with the same environment as the command under test. Windows lost empty Git configuration values while restoring the parent environment. All 15 CLI cases passed on retest.

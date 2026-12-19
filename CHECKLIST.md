@@ -6,6 +6,8 @@
 
 ### Desktop feedback since the [release candidate](docs/release-rc1.md)
 
+- [ ] Retest a repeated CSV request after clarification. Distinguish invalid plan paths from existing output files in the desktop explanation.
+
 - [x] Show the actual command or task result in the originating conversation with a link to its run. Check output, refusals, failed verification and session changes without sending results to the model. [Desktop tests](tests/test_desktop.py)
 - [x] Provide consistent Chinese desktop controls, permission explanations and next steps. Preserve English, explicit Host selection, one-time approval and separate file review. [Desktop tests](tests/test_desktop.py)
 - [x] Improve type size, contrast and full history labels. Inspect both themes and compact layouts with long Chinese and English text. [Desktop tests](tests/test_desktop.py)
