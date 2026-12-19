@@ -240,6 +240,8 @@ def run_process(proposal, run, cancelled, private_copy=None):
     env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR") if key in os.environ}
     if proposal.policy == "host":
         paths = ("HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA", "APPDATA", "TMPDIR", "TEMP", "TMP")
+        if os.name == "nt":
+            paths += ("ProgramFiles",)
         env.update({key: os.environ[key] for key in paths if key in os.environ})
         env["PATH"] = os.environ.get("PATH", os.defpath)
     elif proposal.policy == "restricted":

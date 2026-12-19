@@ -96,6 +96,7 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 - [x] Bound [malformed reply recovery](tests/test_chat_preview.py) and reject [unsupported Windows interpreters](tests/test_providers.py) before presenting a model-generated command.
 - [x] Measure fixed command outcomes on Windows and Linux. [Restricted Git, host, private workspace, export and refusals](tests/test_command_field.py).
 - [x] Add a real [preview](docs/images/review-light.png) and [result](docs/images/result-dark.png). Verify [supported shells](docs/usage.md#running-other-programs) and permission descriptions. Repository About fields are managed separately by the owner.
+- [ ] Resolve the [Windows PowerShell cmdlet timeouts](https://github.com/fel1x-chen/shell-agent/actions/runs/50503522646) on both Python versions. Keep the actual command checks and the execution limit.
 - [ ] Refresh the GitHub landing page, contributor guidance, issue forms and regression checks. Verify the pushed revision.
 - [x] Test both desktop packages and installed CLIs as ordinary users. [Build checks, hashes and limits](docs/release-rc1.md) · [Command evaluation](docs/field-evaluation.md).
 - [ ] Verify that GitHub Actions provides both versioned desktop archives and their checksum files.

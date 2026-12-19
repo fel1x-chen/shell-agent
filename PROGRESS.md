@@ -2,6 +2,10 @@
 
 ## 2026-12-19
 
+- Both Windows jobs in [CI 152d84e](https://github.com/fel1x-chen/shell-agent/actions/runs/50503522646) timed out on the same 14 PowerShell cmdlet cases. Both Ubuntu jobs passed. `src/shell_agent/execution.py` now passes `ProgramFiles` to Windows Host commands so PowerShell expands the module directory. `tests/test_state.py` reproduced the missing variable. The local retest passed 22 checks and skipped one native guest test. The 10-second limit is unchanged.
+
+- `docs/usage.md` clarifies Windows credential precedence. An explicitly empty test variable prevented CLI key lookup. With the normal environment, the installed CLI matched the saved OpenAI entry without printing its value.
+
 - `docs/field-evaluation.md` records the frozen RC1 application at `9773cab`. Windows passed 45/48 first and 46/48 final command checks. Linux passed 48/48. Concurrent VM use stopped 24 Windows reviews. An idle replay with the same response digest reached 48/48. Wrong quote characters and a legacy registry version are still recorded in `docs/evaluation-results/field-dec19/grades.json`.
 
 - `9773cab` ran 236 tests per OS. Windows passed 234 with two Linux skips. Linux passed 230 with six Windows skips. Both desktop archives passed extraction and SHA-256 checks. Installed CLI tests ran from outside the checkout under ordinary accounts. `README.md`, `CONTRIBUTING.md`, `.github/` and `docs/release-rc1.md` cover setup, triage and build limits. Repository About edits were left unsaved for the owner.
