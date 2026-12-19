@@ -2,6 +2,10 @@
 
 ## 2026-12-19
 
+- Froze `tests/command_field.json`. Each platform gets 24 explicit requests and four ambiguous ones in both languages. All 56 prompts differ from earlier JSON fixtures. Keep the previous raw evidence and first-attempt scores immutable.
+
+- Updated `CHECKLIST.md` for the usability pass. Users should see the exact command before launch and be able to review installed programs without losing their draft. Explicit isolation and the one-time approval boundary still apply.
+
 - Milestone 5 measured `854e53b` after the fixture freeze at `fc3b167`. [Report](docs/command-evaluation.md) · [Raw evidence](docs/evaluation-results/commands-dec19) · [Offline recount](scripts/score_commands.py). Updated `README.md`, `docs/project-overview.md` and `CHECKLIST.md`. First commands scored 30/32 on Windows and 28/32 on Linux. Both guessed filenames on an ambiguous overwrite. Keep those misses for release review.
 - `scripts/evaluate_commands.py` rechecked package and fixture hashes, recorded live replies, then declined all replayed offers. Windows blocked 12 Git or Python previews before review. Linux dropped two filters after correction. Correct first commands reaching review scored 18/32 and 28/32 respectively.
 - `scripts/command_trials.py` compared approvals with host launches and guest argv. Each OS passed 20 fixed commands, eight controls, five live corrections and 24 security regressions. Docker required nested namespaces in a disposable offline container. Windows Git paths needed case-insensitive redaction.

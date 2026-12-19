@@ -2,7 +2,7 @@
 
 ## Current priority
 
-**Milestone 6.** Review the [measured command gaps](docs/command-evaluation.md#first-reply-failures) before packaging. Linux first-command accuracy was 28/32 against a 90% target. Windows reached review on 19/32 explicit requests.
+**Milestone 6.** Close the [measured command gaps](docs/command-evaluation.md#first-reply-failures). Maximize usable commands without silent permission changes. Put the exact launch command first at review.
 
 Work through the six milestones in order. Link passing evidence before checking an item. The [user guide](docs/usage.md) covers shipped behavior. The [architecture](docs/project-overview.md) defines scope and deferred features.
 
@@ -76,10 +76,16 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 - [x] Verify repository links after the GitHub account rename. [Issue reporting](SECURITY.md) and [CI references](docs/release-dec12.md).
 - [x] Align the [README](README.md), [entry points](docs/usage.md#choose-an-entry-point) and [architecture diagram](docs/project-overview.md#architecture) with the command workflow.
 - [x] Document [private reporting](SECURITY.md), [trust boundaries and layered controls](docs/security-model.md).
+- [x] Freeze [56 additional bilingual prompts](tests/command_field.json) and expected effects before the next live evaluation. Score first results, clarifications, final offers and execution separately.
 - [ ] Require a clear source and destination before offering an overwrite command. Check both languages with new ambiguous requests.
 - [ ] Make Windows Git and Python availability clear before review. Preserve explicit opt-in for host access and respect a selected host scope.
+- [ ] Route common read-only Git queries to restricted local review. Offer explicit, single-command account access for installed tools outside the default environment without changing the session's permissions.
+- [ ] Show the full command, arguments, scope and working directory before approval in CLI and desktop. Preserve shell syntax and show the final command after any edit or correction.
+- [ ] Check light and dark desktop layouts at realistic window sizes, long commands, pending approval, refusal, success and failure.
 - [ ] Check literal paths, basename output, prefix matching and pipeline form against fresh bilingual cases. Recheck the 90% first-command target on the release candidate.
+- [ ] Measure more everyday commands and direct execution with known answers on Windows and Linux. Distinguish automatic routing, explicit account access and refusals.
 - [ ] Add a real preview-to-result screenshot and verify that GitHub metadata, supported shells and permission descriptions match the release.
+- [ ] Refresh the GitHub landing page, contributor guidance, issue forms and regression checks. Verify the pushed revision.
 - [ ] Test both desktop packages and the CLI as ordinary users. Publish versioned artifacts, checksums, release notes, limitations and the command evaluation report.
 
 **V2.0 stopping point:** Close the six milestones and owner acceptance, then prioritize maintenance and security fixes. Keep the existing TCP, ZIP, CSV and HTTPS examples. General desktop automation and additional business-specific tools are outside this release.

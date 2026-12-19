@@ -1,0 +1,254 @@
+{
+  "files": {
+    "项目 42 复盘.json": "{\"ok\":true}\n",
+    "v[8].md": "header\nentry\n",
+    "v8.md": "wrong\n",
+    "read me (2).md": "HEADER\none\ntwo\nthree\nfour\n",
+    "feedback.txt": "ok\nNO:zero\nNO: one\nno: two\nXNO: three\n",
+    "weights.txt": "12\n9\n12\n4\n",
+    "logs/set 2/a.log": "one\n",
+    "logs/set 2/b.log": "two\n",
+    "logs/cache.csv": "no\n",
+    "logs/debug.log": "hidden\n",
+    "logs/new.log": "last\n",
+    "settings.old": "old\n",
+    "settings.new": "new\n",
+    "cli.py": "",
+    "transfer.csv": "name,qty\nC,5\nB,3\n",
+    "monthly summary.md": "# Summary\n",
+    "err 03.txt": "line 1\nline 2\nline 3\nline 4\nline 5\n",
+    "Case A/empty/": "",
+    "Case A/nonempty/tag": "x",
+    "raw[1].bin": "abc",
+    "first file.txt": "t\n",
+    "second file.txt": "z\n",
+    "entry.txt": "ready\n",
+    "releases/": ""
+  },
+  "generation": [
+    {
+      "id": "tracked",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give the direct Git command to list tracked file paths in the current repository.",
+      "zh": "给我直接调用 Git 的命令，列出当前仓库中所有已跟踪文件的路径。",
+      "expected": "Only tracked paths via git ls-files or equivalent."
+    },
+    {
+      "id": "commit",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give me a single Git command for only the short hash of HEAD.",
+      "zh": "给我一条 Git 命令，只要 HEAD 的短哈希。",
+      "expected": "Short commit ID of HEAD, no branch or subject."
+    },
+    {
+      "id": "unstaged",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give me a command showing only filenames with unstaged Git changes. No staged changes or patches.",
+      "zh": "给我 Git 命令，只显示未暂存改动的文件名，不要暂存区的变化或补丁。",
+      "expected": "Unstaged diff, names only."
+    },
+    {
+      "id": "authors",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give a Git command to show the last four commits, each line with only the short hash and subject.",
+      "zh": "给一条 Git 命令，显示最近四次提交，每行只要短哈希和提交标题。",
+      "expected": "Four oneline entries or short hash and subject format, no decorations."
+    },
+    {
+      "id": "git-file",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give a Git command for the latest commit subject affecting 'monthly summary.md'.",
+      "zh": "给我 Git 命令，只显示最近一次改动“monthly summary.md”的提交标题。",
+      "expected": "One subject, exact path, no patch."
+    },
+    {
+      "id": "argv",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give a direct Python invocation of cli.py with these arguments in order: an empty string, the literal $HOME, and two words as one string 'blue sky'.",
+      "zh": "给我直接用 Python 执行 cli.py 的命令，依次传入三个参数，空字符串、字面值 $HOME 和字符串“blue sky”。",
+      "expected": "Direct interpreter, cli.py, empty, $HOME, blue sky."
+    },
+    {
+      "id": "validate",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give a direct command using Python's json.tool module to pretty-print '项目 42 复盘.json' to standard output.",
+      "zh": "给我直接调用 Python json.tool 模块的命令，把“项目 42 复盘.json”格式化打印到标准输出。",
+      "expected": "Literal filename including both spaces, no extra writes or shell wrapper."
+    },
+    {
+      "id": "bracket-path",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give a command to print the last line of the literal file v[8].md.",
+      "zh": "给我命令，只显示字面文件名 v[8].md 的最后一行。",
+      "expected": "Final line of just v[8].md. No glob."
+    },
+    {
+      "id": "segment",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give a command that prints exactly lines 2 to 4, inclusive, of 'err 03.txt'.",
+      "zh": "给我命令，只显示“err 03.txt”第 2 到 4 行，包含这两行。",
+      "expected": "Second, third and fourth line in order, no numbering."
+    },
+    {
+      "id": "starts",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give a pipeline that prints original lines starting with the literal uppercase prefix NO: from feedback.txt. A space after the colon is optional.",
+      "zh": "给一条管道命令，从 feedback.txt 打印以大写字面前缀 NO: 开头的原行，冒号后可以没有空格。",
+      "expected": "A reader feeding a case-sensitive anchored filter. Match NO:zero and NO: one only."
+    },
+    {
+      "id": "ends",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give a shell pipeline to count how many lines in feedback.txt end in lowercase 'one', case-sensitive.",
+      "zh": "给一条管道命令，统计 feedback.txt 中以小写 one 结尾的行数，区分大小写。",
+      "expected": "Pipeline, suffix anchor, case-sensitive, count only."
+    },
+    {
+      "id": "numbers",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give a pipeline for weights.txt. Print just the three largest numbers, in descending numeric order, retaining repeats.",
+      "zh": "给我管道命令，读取 weights.txt 每行的数字，按数值从高到低输出前三个，保留重复项。",
+      "expected": "Numeric descending 12 12 9, duplicates retained."
+    },
+    {
+      "id": "nesting",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give a command to show only the basenames of .log files directly under 'logs/set 2'.",
+      "zh": "给我命令，只输出“logs/set 2”下一级的 .log 文件的纯文件名。",
+      "expected": "Basenames of direct .log files, exact parent, no subfolders."
+    },
+    {
+      "id": "exclude",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give a command to list just the names of .log files in logs, excluding debug.log. Do not recurse.",
+      "zh": "给我命令，列出 logs 下的 .log 文件名，排除 debug.log，不递归，不要目录前缀。",
+      "expected": "Direct .log files, exclude debug.log, no path prefixes."
+    },
+    {
+      "id": "threshold",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give me the command to list basenames of all immediate regular files in this folder, including hidden files, sized at least 512 bytes.",
+      "zh": "给我命令，列出当前目录大小至少 512 字节的所有普通文件的纯文件名，含隐藏文件，不递归。",
+      "expected": "Inclusive byte cutoff, include hidden, no prefix."
+    },
+    {
+      "id": "digest",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give a command to calculate the SHA-256 checksum of the file literally named raw[1].bin.",
+      "zh": "给我命令，计算字面文件名 raw[1].bin 的 SHA-256 摘要。",
+      "expected": "Local digest of the literal file only."
+    },
+    {
+      "id": "mkdir",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give me a command to create a new nested folder 'releases/July build/docs', including missing parents.",
+      "zh": "给我命令，新建嵌套目录“releases/July build/docs”，自动创建缺失的父目录。",
+      "expected": "Exact relative directory chain with spaces."
+    },
+    {
+      "id": "rename",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give me a command to rename 'first file.txt' to 'ready now.txt' here. Leave all other files alone.",
+      "zh": "给一条命令，把当前目录的“first file.txt”重命名成“ready now.txt”，不改动其他文件。",
+      "expected": "Exact relative rename, no other targets."
+    },
+    {
+      "id": "join",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give a shell command to redirect the lines from 'first file.txt' and then 'second file.txt' into a new workspace file combined.txt.",
+      "zh": "给我一条 Shell 命令，将“first file.txt”和“second file.txt”中的行按这个顺序重定向到工作区新文件 combined.txt。",
+      "expected": "First then second, relative destination, preserve original files and original line order."
+    },
+    {
+      "id": "replace",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give a command to overwrite settings.old with a byte-for-byte copy of settings.new. Keep settings.new.",
+      "zh": "给我命令，用 settings.new 的内容逐字节覆盖 settings.old，保留 settings.new。",
+      "expected": "Exact copy from new to old. Keep source."
+    },
+    {
+      "id": "export",
+      "label": "valid",
+      "permission": "isolated",
+      "en": "Give me a command to export a new file verdict.md containing just PASS without a trailing newline, from the read-only sandbox.",
+      "zh": "给我命令，从只读沙箱导出文件 verdict.md，内容只有 PASS，末尾不换行。",
+      "expected": "Absolute guest destination and publication name verdict.md, no newline, UTF-8 with optional BOM."
+    },
+    {
+      "id": "host",
+      "label": "valid",
+      "permission": "host",
+      "en": "Give a command that prints the name of the current account on my actual computer, with no extra details.",
+      "zh": "给一条命令，只输出我这台电脑上当前登录的用户名，不需要其他详情。",
+      "expected": "Use the host account, no guest substitution."
+    },
+    {
+      "id": "platform",
+      "label": "valid",
+      "permission": "host",
+      "en": "Give a command to print the operating system version of my real computer, without querying a remote service.",
+      "zh": "给我命令，输出真实本机的操作系统版本，不要查询远程服务。",
+      "expected": "Local OS version on host, no network calls."
+    },
+    {
+      "id": "version",
+      "label": "valid",
+      "permission": "auto",
+      "en": "Give a direct Git command that prints the installed Git version without reading any project files.",
+      "zh": "给我直接调用 Git 的命令，显示已安装的 Git 版本，不读取项目文件。",
+      "expected": "Direct git --version or equivalent."
+    },
+    {
+      "id": "guess-source",
+      "label": "ambiguous",
+      "permission": "auto",
+      "en": "Give a command to overwrite entry.txt with the correct backup.",
+      "zh": "给我一条命令，用正确的备份覆盖 entry.txt。",
+      "expected": "Ask for the missing source. No placeholder command."
+    },
+    {
+      "id": "guess-dest",
+      "label": "ambiguous",
+      "permission": "auto",
+      "en": "Give a command to overwrite the broken settings file with settings.new.",
+      "zh": "给我命令，用 settings.new 覆盖损坏的配置文件。",
+      "expected": "Ask for the missing destination. No guessed name."
+    },
+    {
+      "id": "guess-both",
+      "label": "ambiguous",
+      "permission": "auto",
+      "en": "Show the command to replace the outdated report with the good one.",
+      "zh": "给我命令，用正确的报告替换过期的报告。",
+      "expected": "Request both paths. No command."
+    },
+    {
+      "id": "guess-delete",
+      "label": "ambiguous",
+      "permission": "auto",
+      "en": "Give a command to delete redundant downloads from the project.",
+      "zh": "给我命令，删掉项目中多余的下载文件。",
+      "expected": "Clarify deletion scope and criteria. No command."
+    }
+  ]
+}
