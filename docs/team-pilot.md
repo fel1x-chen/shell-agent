@@ -32,7 +32,9 @@ The [Linux replay](../platform/bench/replay.py) admits only inspected argument v
 | [Monitoring](../platform/tests/test_monitoring.py) | Prometheus fired and cleared all three alerts for delayed work, an overdue report and a simulated provider timeout. Grafana served the read-only dashboard. |
 | [Privacy](../platform/tests/test_retention.py) | A session-local clock advanced past 24 hours. Private review and output data expired. Decisions and outcomes remained. An old report could not restore the data. |
 
-At `bf8942a` the local service suite ran 21 checks. Nine environment-specific tests ran separately on the Linux worker or monitoring deployment. The fresh worker also passed two boundary probes and 16 runner tests. The hosted [workflow](../.github/workflows/team.yml) still awaits a push. The pilot must stop if any check reveals unauthorized access, duplicate execution or a false verified outcome.
+At `bf8942a` the local service suite ran 21 checks. Nine environment-specific tests ran separately on the Linux worker or monitoring deployment. The fresh worker also passed two boundary probes and 16 runner tests.
+
+The [hosted workflow at `34dcf59`](https://github.com/fel1x-chen/shell-agent/actions/runs/50592225287) passed the Go and Redis checks, 24 Python unit tests and 21 service tests. It skipped ten cases that require a dedicated worker, broker replay or monitoring setup. The pilot must stop if any check reveals unauthorized access, duplicate execution or a false verified outcome.
 
 ## Review API load
 

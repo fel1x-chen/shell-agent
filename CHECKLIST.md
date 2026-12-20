@@ -176,6 +176,6 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 - [x] Configure [CI](.github/workflows/team.yml) for unit, service integration and cross-language tests. Run the commands locally and [test isolation separately on Linux](platform/tests/test_live_runner.py).
 - [x] [Reject an unregistered executable alias and a review larger than 64 KiB](platform/tests/test_live_runner.py) without blocking the next pending job.
 - [x] Repeat the [worker checks](platform/tests/test_live_runner.py) after fixing queue progression. Remove disposable services, trial volumes and credentials. [Final local checks](PROGRESS.md#2026-12-20)
-- [ ] Verify the hosted team workflow on GitHub Actions after an authorized push.
+- [x] Verify the [hosted team workflow at `34dcf59`](https://github.com/fel1x-chen/shell-agent/actions/runs/50592225287) after pushing to `main`.
 - [x] Freeze [bilingual requests and expected actions](platform/bench/prompts.json) independently of planner development.
 - [x] Publish [query plans, API load results, model accuracy, approval integrity and failure drills](docs/team-pilot.md) with the exact commit and environment. Block the pilot on unauthorized access, duplicate launch or false verification.
