@@ -2,7 +2,7 @@
 
 ## Report a vulnerability privately
 
-Email the maintainer at [racoperdb@gmail.com](mailto:racoperdb@gmail.com) with the subject **Shell Agent security report**. Keep sensitive details out of public issues, pull requests and screenshots.
+Email the maintainer at [felix.chen.cs@gmail.com](mailto:felix.chen.cs@gmail.com) with the subject **Shell Agent security report**. Keep sensitive details out of public issues, pull requests and screenshots.
 
 Include the following when available.
 
