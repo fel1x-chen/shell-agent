@@ -1,5 +1,11 @@
 # Release work log
 
+## 2026-12-21
+
+- [Windows 3.13](https://github.com/fel1x-chen/shell-agent/actions/runs/50740900919/job/156575599626) timed out on the approved pipeline. `.github/workflows/cli.yml` initializes Windows PowerShell and resolves the tested cmdlets before timing commands. All 15 local Windows CLI tests passed with the original 10-second limit.
+- `README.md` separates the first local command, four permission modes and the team pilot. Linked both workflows and the original evaluation records.
+- Updated the GitHub About description and topics for command review and the team pilot. Verified the public response and recorded it in `CHECKLIST.md`.
+
 ## 2026-12-20
 
 - Pushed `34dcf59` to `main`. The [hosted team workflow](https://github.com/fel1x-chen/shell-agent/actions/runs/50592225287) passed Go and Redis checks, 24 Python unit tests and 21 service tests. Ten environment-specific cases were skipped. All [four Windows and Linux jobs](https://github.com/fel1x-chen/shell-agent/actions/runs/50592225281) passed and both desktop archives were uploaded. Updated `CHECKLIST.md` and `docs/team-pilot.md`.

@@ -108,7 +108,10 @@ Evaluation completed at `854e53b`. The [December 19 results](docs/command-evalua
 - [x] Recheck cmdlet invocation, filename exclusions, OS version, pipeline form and explanation language on both platforms. [Cases that still missed](docs/evaluation-results/field-dec19/grades.json).
 - [x] Bound [malformed reply recovery](tests/test_chat_preview.py) and reject [unsupported Windows interpreters](tests/test_providers.py) before presenting a model-generated command.
 - [x] Measure fixed command outcomes on Windows and Linux. [Restricted Git, host, private workspace, export and refusals](tests/test_command_field.py).
-- [x] Add a real [preview](docs/images/review-light.png) and [result](docs/images/result-dark.png). Verify [supported shells](docs/usage.md#running-other-programs) and permission descriptions. Repository About fields are managed separately by the owner.
+- [x] Add a real [preview](docs/images/review-light.png) and [result](docs/images/result-dark.png). Verify [supported shells](docs/usage.md#running-other-programs) and permission descriptions.
+- [x] Update the [repository description and topics](https://github.com/fel1x-chen/shell-agent) and verify the public metadata.
+- [x] Distinguish [local command review](README.md#try-it) from [team approval tests](README.md#what-we-measured) and link both workflows.
+- [x] Initialize Windows PowerShell before the [timed CI tests](.github/workflows/cli.yml) and rerun the [CLI suite](tests/test_cli.py) locally with the unchanged pipeline and timeout. [Results](PROGRESS.md#2026-12-21)
 - [x] Restore the missing Windows Host program directory. Check [path and credential inheritance](tests/test_state.py) and the [clean Windows archive](docs/release-rc1.md#local-build-checks).
 - [x] Isolate the missing [PowerShell module cache path](https://github.com/fel1x-chen/shell-agent/actions/runs/50506843188/job/155842192168) and remove the temporary comparison. [Host credential and path check](tests/test_state.py)
 - [x] Resolve all 14 [Windows PowerShell cmdlet timeouts](https://github.com/fel1x-chen/shell-agent/actions/runs/50503522646) on [Python 3.10](https://github.com/fel1x-chen/shell-agent/actions/runs/50507194942/job/155843279562) and [3.13](https://github.com/fel1x-chen/shell-agent/actions/runs/50507194942/job/155843279604) with the original commands and 10-second limit.

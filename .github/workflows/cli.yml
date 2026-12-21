@@ -36,6 +36,12 @@ jobs:
         run: |
           python scripts/score_commands.py
           python scripts/score_field.py
+      - name: Initialize Windows PowerShell before timed command tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PSModulePath = $null
+          powershell.exe -NoProfile -NonInteractive -Command 'Get-Command ForEach-Object, Get-Content, Get-FileHash -ErrorAction Stop'
       - name: Test the installed CLI and desktop without provider keys
         run: python -m unittest discover -s tests -v
       - name: Build and open the extracted desktop bundle
